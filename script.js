@@ -8,6 +8,11 @@ const regionalTimesData = getRegionalTimes();
 const results = getResults();
 const BIRTH_YEAR_OFFSET = 1999;
 
+// Season years used in labels. Update these when rolling over to a new season.
+const SEASON_YEAR = 2026; // current results season
+const LAST_SEASON_YEAR = 2025; // previous season PBs shown for comparison
+const TARGET_YEAR = 2027; // the year the qualifying times are for
+
 const swimmersSeedMap = new Map([
   ["1732229|Noah Race|14|Open/Male", ["1732229", "Noah Race", "14", "Open/Male"]],
   ["1468588|Leah Rhodes|13|Female", ["1468588", "Leah Rhodes", "13", "Female"]],
@@ -64,25 +69,54 @@ function saveData() {
  */
 export function changeSwimmer() {
   const swimmerId = $("#recordedSwimmers").val();
-  const thisSwimmer = uniqueSwimmers.find((s) => s.ID === swimmerId);
-  const category = thisSwimmer.category === "Female" ? "Female" : "Male";
-  const today = new Date();
-  let childAge = 18;
-  if (thisSwimmer.yearOfBirth < today.getFullYear().toString().slice(-2)) {
-    childAge = today.getFullYear() - BIRTH_YEAR_OFFSET - thisSwimmer.yearOfBirth;
-    if (childAge > 17) {
-      childAge = 17;
-    }
+  const profile = getSwimmerProfile(swimmerId);
+  if (!profile) {
+    return;
   }
-  writeSwimmerToLocalStorage(childAge, thisSwimmer?.name, category, thisSwimmer?.ID);
-  showSwimmerDetailsInBoxes(childAge, thisSwimmer?.name, thisSwimmer?.ID);
+  writeSwimmerToLocalStorage(profile.age, profile.name, profile.category, profile.id);
+  showSwimmerDetailsInBoxes(profile.age, profile.name, profile.id);
   try {
-    history.replaceState(null, "", `?swimmer=${thisSwimmer?.ID}`);
+    history.replaceState(null, "", `?swimmer=${profile.id}`);
   } catch (e) {
     console.warn("Could not update URL:", e);
   }
 
   loadData();
+}
+
+/**
+ * Works out a swimmer's age group from their two-digit year of birth.
+ * Swimmers born in or after the current two-digit year (e.g. adults with "62") default to the oldest group.
+ *
+ * @param {string|number} yearOfBirth - Two-digit year of birth as stored in the results.
+ * @returns {number} Age group between 0 and 17 (17 means 17+).
+ */
+function getSwimmerAge(yearOfBirth) {
+  const currentYear = new Date().getFullYear();
+  if (yearOfBirth < currentYear.toString().slice(-2)) {
+    return Math.min(currentYear - BIRTH_YEAR_OFFSET - yearOfBirth, 17);
+  }
+  return 17;
+}
+
+/**
+ * Builds a swimmer's profile (age group, name, category) from their ID, so it never depends on
+ * values left behind in localStorage by a previously selected swimmer.
+ *
+ * @param {string} id - The swimmer's unique ID.
+ * @returns {{id: string, name: string, age: number, category: string}|null} The profile, or null if the swimmer is unknown.
+ */
+function getSwimmerProfile(id) {
+  const swimmer = uniqueSwimmers.find((s) => s.ID === id);
+  if (!swimmer) {
+    return null;
+  }
+  return {
+    id: swimmer.ID,
+    name: swimmer.name,
+    age: getSwimmerAge(swimmer.yearOfBirth),
+    category: swimmer.category === "Female" ? "Female" : "Male",
+  };
 }
 
 /**
@@ -111,11 +145,11 @@ function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEvents
   const displayAge = Number(age) >= 17 ? "17+" : age;
   const qualifiedStat =
     qualifiedCount != null && qualifiedCount > 0
-      ? `<div class="swimmer-card-stat qualified-pill"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 counties</div></div>`
+      ? `<div class="swimmer-card-stat qualified-pill" role="group" aria-label="Qualified for ${qualifiedCount} county event${qualifiedCount !== 1 ? "s" : ""} in ${TARGET_YEAR}"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">${TARGET_YEAR} counties</div></div>`
       : "";
   const regionalQualifiedStat =
     regionalQualifiedCount != null && regionalQualifiedCount > 0
-      ? `<div class="swimmer-card-stat qualified-pill"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 regionals</div></div>`
+      ? `<div class="swimmer-card-stat qualified-pill" role="group" aria-label="Qualified for ${regionalQualifiedCount} regional event${regionalQualifiedCount !== 1 ? "s" : ""} in ${TARGET_YEAR}"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">${TARGET_YEAR} regionals</div></div>`
       : "";
   const eventsText = numberOfEventsSwum != null ? `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""}` : "—";
   const distanceText = totalDistanceCompleted != null ? `${totalDistanceCompleted}m` : "—";
@@ -130,7 +164,7 @@ function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEvents
       </div>
       <div class="swimmer-card-key">
         <span class="positive-delta key-badge">Green</span> = qualified &nbsp;
-        <span class="amber-delta key-badge">Amber</span> = within 3% &nbsp;
+        <span class="close-delta key-badge">Yellow</span> = within 3% &nbsp;
         <span class="negative-delta key-badge">Red</span> = not qualified
       </div>
       <a class="swimmer-card-id" href="https://www.swimmingresults.org/individualbest/personal_best.php?mode=A&tiref=${id}" target="_blank" rel="noopener">Full profile - ${id}</a>
@@ -167,7 +201,7 @@ export function lookupSwimmer() {
 
 /**
  * Returns the CSS class for a delta value relative to a county time.
- * Green if under, amber if within 5%, red otherwise.
+ * Green if under, yellow if within 3%, red otherwise.
  *
  * @param {number} delta - Difference in seconds (swimmer time minus county time).
  * @param {number} countyTime - The county standard time in seconds.
@@ -175,7 +209,7 @@ export function lookupSwimmer() {
  */
 function deltaClass(delta, countyTime) {
   if (isNaN(delta) || delta > 0) {
-    return delta / countyTime <= 0.03 ? "amber-delta" : "negative-delta";
+    return delta / countyTime <= 0.03 ? "close-delta" : "negative-delta";
   }
   return "positive-delta";
 }
@@ -235,6 +269,13 @@ export function loadData() {
   document.getElementById("events-entered-cards").innerHTML = "";
 
   const swimmersEvents = results.events.filter((event) => event.results.some((result) => result[0] === swimmerNumber));
+
+  // Always derive age, name and category from the swimmer ID so a stale localStorage value
+  // (e.g. arriving via a ?swimmer= link) can't give the wrong age group or targets.
+  const profile = getSwimmerProfile(swimmerNumber);
+  if (profile) {
+    writeSwimmerToLocalStorage(profile.age, profile.name, profile.category, profile.id);
+  }
 
   const age = Math.min(Number(localStorage.getItem("child1-age")), 17);
   const name = localStorage.getItem("child1-name");
@@ -521,7 +562,7 @@ function renderAllData(allDataMap) {
             ">${entry.regionalDelta && !isNaN(entry.regionalDelta) ? entry.regionalDelta : "n/a"}</div>
           </div>
           <div class="event-data-row">
-            <div class="event-data-label not-applicable">2025:</div>
+            <div class="event-data-label not-applicable">${LAST_SEASON_YEAR}:</div>
             <div class="event-data-output align-right not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
           </div>
         </div>`;
@@ -741,7 +782,7 @@ function renderClubRecords() {
       }
     }
 
-    html += `<div class="card"><div class="sub-title">${gender.label} Records 2026</div><div class="club-records-container">`;
+    html += `<div class="card"><div class="sub-title">${gender.label} Records ${SEASON_YEAR}</div><div class="club-records-container">`;
 
     for (const age of sortedAges) {
       const rows = [];
@@ -813,6 +854,10 @@ function deleteTime(child, type, distance) {
   localStorage.removeItem(`child1-event-${type}-${distance}`);
   loadData();
 }
+
+document.querySelectorAll(".target-year").forEach((el) => {
+  el.textContent = TARGET_YEAR;
+});
 
 const urlSwimmerId = new URLSearchParams(window.location.search).get("swimmer");
 if (urlSwimmerId) {

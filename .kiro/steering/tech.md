@@ -31,5 +31,6 @@
 - `swimming-results-2025.js` is also not imported by `script.js`. It is archive data, and `swimming-2025-pbs.js` is the derived flat list that is used.
 - Both results files export a function named `getResults`. Only one can be imported under that name at a time.
 - `BIRTH_YEAR_OFFSET = 1999` and the age maths are driven by the 2-digit field in position 2 of each result. See `data-formats.md`.
-- The HTML "note" says only 50, 100 and 200m county times are entered, but the county file also has 400m freestyle. The note is out of date.
+- Year labels in the UI come from `SEASON_YEAR`, `LAST_SEASON_YEAR` and `TARGET_YEAR` in `script.js`. Do not hardcode years in strings.
+- `tools/import-meet.mjs` is a Node script for importing meets (see `data-formats.md`). It is not loaded by the site.
 - Several `HTML` strings are built with template literals and `innerHTML`. Swimmer names come from the repo's own data files, so there is no user-supplied HTML. If you add free text input, escape it.

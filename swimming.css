@@ -5,6 +5,14 @@
   --background-shaded-colour: #ddd;
   --text-colour: #000;
   --gold-colour: #d4af37;
+  /* Status colours: qualified (green), close (yellow), not qualified (red) */
+  --positive-bg: green;
+  --positive-text: white;
+  --positive-border: #00d800;
+  --close-bg: #ffc107;
+  --close-text: #111;
+  --negative-bg: #940000;
+  --negative-text: white;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -123,10 +131,10 @@ th {
   background-color: var(--background-colour);
 
   &.qualified {
-    border: 1px solid #00d800;
+    border: 1px solid var(--positive-border);
     .time-cell {
-      background-color: green;
-      color: white;
+      background-color: var(--positive-bg);
+      color: var(--positive-text);
     }
   }
 }
@@ -197,22 +205,22 @@ div.time-cell {
 tr td.positive-delta,
 div.positive-delta,
 span.positive-delta {
-  background-color: green;
-  color: white;
+  background-color: var(--positive-bg);
+  color: var(--positive-text);
 }
 
-tr td.amber-delta,
-div.amber-delta,
-span.amber-delta {
-  background-color: #e07b00;
-  color: white;
+tr td.close-delta,
+div.close-delta,
+span.close-delta {
+  background-color: var(--close-bg);
+  color: var(--close-text);
 }
 
 tr td.negative-delta,
 div.negative-delta,
 span.negative-delta {
-  background-color: #940000;
-  color: white;
+  background-color: var(--negative-bg);
+  color: var(--negative-text);
 }
 
 .key-badge {
@@ -426,7 +434,8 @@ tr.not-applicable-row td {
 
 /* Golden shimmering background for the regional and county qualified pills */
 .swimmer-card-stat.qualified-pill {
-  background: linear-gradient(90deg, #8a6508, #b8860b, #d4a017, #b8860b, #8a6508);
+  /* Darkest-to-lightest stops all keep white text above 4.5:1 contrast */
+  background: linear-gradient(90deg, #6b4c05, #82590a, #976e08, #82590a, #6b4c05);
   background-size: 300% 100%;
   color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);

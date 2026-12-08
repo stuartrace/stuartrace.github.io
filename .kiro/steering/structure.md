@@ -10,6 +10,7 @@ swimming-results-2026.js       Current season meet results -> getResults()   (im
 swimming-results-2025.js       Last season meet results    -> getResults()   (archive, not imported)
 swimming-2025-pbs.js           Last season PBs, flat list  -> get2025Results() (imported by script.js)
 swimming-render2025PBs.js      Orphan renderer for 2025 PBs (unused by swimming.html)
+tools/import-meet.mjs        CLI to import a meet from swimmingresults.org into the results file
 index.html, poker.css, images/ Unrelated poker blind timer page
 jquery-3.7.1.min.js            Vendored jQuery
 .prettierrc.json               Prettier (printWidth 160)
@@ -21,10 +22,11 @@ jquery-3.7.1.min.js            Vendored jQuery
 | --- | --- |
 | `swimmersSeedMap` | Hand-maintained list of swimmers who should appear in the dropdown even with no results yet. |
 | `uniqueSwimmers` | Seed list merged with every swimmer found in the results, sorted by name. |
-| `changeSwimmer()` | Dropdown handler. Works out age group, saves to `localStorage`, updates the URL, calls `loadData()`. |
+| `getSwimmerAge(yob)` / `getSwimmerProfile(id)` | Work out age group (capped at 17), name and category from a swimmer ID. The only place age is derived. |
+| `changeSwimmer()` | Dropdown handler. Uses the profile, saves to `localStorage`, updates the URL, calls `loadData()`. |
 | `loadData()` | Main render. Builds best-time maps, deltas, and every section of the page. |
 | `buildBestTimesMap(events, id)` | Returns `{ "50m": { Freestyle: { time, eventName, date, points } } }` using the fastest time. |
-| `deltaClass(delta, qt)` | Maps a delta to green, amber (within 3%), or red CSS classes. |
+| `deltaClass(delta, qt)` | Maps a delta to green, yellow (within 3%), or red CSS classes. |
 | `renderCountyTargets` / `renderRegionalTargets` | Target tables (+ `...Cell` helpers). |
 | `renderLevel4Times` | Level 4 cards. |
 | `render2026PBs` | Despite the name, it merges **2025** times into `allDataMap.lastYear`. |

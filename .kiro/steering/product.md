@@ -10,7 +10,7 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 - The user picks a swimmer from a dropdown. The choice is stored in `localStorage` and in the `?swimmer=<ID>` URL param.
 - It shows that swimmer's fastest times this season, split into Level 3+ and Level 4 meets.
 - It compares each time with the **Suffolk county qualifying times (QTs)** and the **East Region qualifying times**, for the swimmer's age and gender.
-- It shows green/amber/red status against targets, a count of events qualified, events swum and total distance.
+- It shows green/yellow/red status against targets, a count of events qualified, events swum and total distance.
 - It shows last season's (2025) times beside this season's.
 - It shows club records by age and gender, built from all the logged results.
 - A manual "Enter a time" form stores personal times in `localStorage` only. It is a legacy feature, and the club results data is the main source.
@@ -28,5 +28,7 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 ## Colour key
 
 - Green (`positive-delta`): qualified, so the time is under the QT.
-- Amber (`amber-delta`): within 3% of the QT.
+- Yellow (`close-delta`): within 3% of the QT. It is yellow rather than amber so it stays distinct from the darker gold pills with white text.
 - Red (`negative-delta`): not qualified.
+
+The status colours are bold: green, yellow `#ffc107` and dark red `#940000`, with white text except dark text on yellow. A pastel version was tried and rejected. They are CSS variables in `swimming.css` (`--positive-bg`/`-text`/`-border`, `--close-bg`/`-text`, `--negative-bg`/`-text`). Change them there, not in the individual rules.
