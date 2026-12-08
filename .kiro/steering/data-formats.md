@@ -39,7 +39,7 @@ Each result is a **positional array of 9 strings**:
 | 8 | Points | Rudolph/FINA points as a string. It can be `""` (club champs). |
 
 - Strokes **must** be exactly: `Freestyle`, `Backstroke`, `Breaststroke`, `Butterfly`, `Individual Medley`. Other spellings will not match targets.
-- Distances include 50, 100, 200, 400, 800, 1500, but the UI only renders up to 400.
+- Distances 50, 100, 200, 400, 800 and 1500 are all shown. Add new distances to `DISTANCES` in `script.js` if more are ever needed.
 - Swimmer identity for the dropdown is the key `ID|name|yob|category` (first 4 fields). If the same swimmer has differing name, yob or category across rows, they will appear as duplicates in the dropdown.
 - Rows are normally sorted by category, then stroke, then distance, then swimmer, copied from the source export. Keep new data in the same style.
 - The data appears to be exported from swimmingresults.org (Swim England). The raw columns map to these fields.
@@ -64,8 +64,8 @@ Each result is a **positional array of 9 strings**:
 ```
 
 - Lookup path: `[category][distance][stroke][age]`, where category is `Male` or `Female`, distance is `"50m"`, stroke uses the full name, and age is an integer 10 to 17.
-- An empty string `""` means there is no target. The county table renders it as `n/a`.
-- **County**: ages 10 to 17, with 50, 100, 200 and 400m. Only freestyle has a 400m target. Male IM is empty, and Female IM is present. Time strings mix padding (`"1:44.50"`, `"03:54.3"`, `"07:37.3"`).
+- An empty string `""`, or a missing distance, stroke or age, means there is no target. The tables render it as `n/a`, and `getTarget()` returns `""` for all of them.
+- **County**: ages 10 to 17, with 50, 100, 200 and 400m (no 800m or 1500m). Only freestyle has a 400m target. Male IM is empty, and Female IM is present. Time strings mix padding (`"1:44.50"`, `"03:54.3"`, `"07:37.3"`).
 - **Regional**: ages 11 to 17, with no age 10 and no IM. It has additional `"800m"` and `"1500m"` Freestyle. Missing paths mean `n/a`, which the code handles with optional checks.
 - Female and male regional data share identical values for the youngest ages (11 and 12) in the current file, so double-check against the PDF when editing.
 - Sources are the PDFs linked in `swimming.html`. County: `cc26_county_qts_2026_finalised.pdf` from suffolkswimming.org.uk. Regional: `Qualifying-Times-2026.pdf` from eastswimming.org.uk. The heading in the HTML says "for 2027" because they are used for next year's qualification.
@@ -75,9 +75,9 @@ Each result is a **positional array of 9 strings**:
 - Field 2 of a result (e.g. `"14"`) is a two-digit year of birth. The entries report confirms it: swimmers' ages at the 2026 age-up date equal 2026 minus the birth year.
 - The app's age is one higher than their age during 2026 (for example year of birth `"17"` gives age 10, while the report says 9). That fits the targets being "for 2027", so it is age at the end of the target year. Do not "correct" it.
 - `getSwimmerAge()` does `age = currentYear - 1999 - yob`, capped at 17. If the yob is not less than the current two-digit year (for example adults with `"62"`), age is 17.
-- `loadData()` calls `getSwimmerProfile(id)` on every render and rewrites age, name and category in `localStorage` from the swimmer ID. This stops stale values (for example from a `?swimmer=` link) giving the wrong age group.
+- `loadData()` calls `getSwimmerProfile(id)` on every render, so age, name and category always come from the swimmer ID. Only the ID itself is kept in `localStorage`, so there are no stale values (for example from a `?swimmer=` link).
 - The age is derived from the **current date**, not the meet date. Running the page in a new calendar year changes every swimmer's age group, and therefore the targets they are compared against. Be careful when changing the year or the offset.
-- The age maths in `renderClubRecords` has a precedence bug: `Number(result[2] < ...)` compares a string to a string and then casts the boolean. Do not rely on it, and ask before changing it.
+- Club records use `getRecordAgeGroup()`, which gives the same age as targets but groups everyone 18 and over (and adults) into one "Age 18" group. This replaced an older string-comparison check and gave identical results.
 
 ## Common workflows
 

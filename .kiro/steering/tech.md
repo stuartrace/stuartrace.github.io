@@ -6,9 +6,9 @@
 - Vanilla JavaScript ES modules plus jQuery 3.7.1 (`jquery-3.7.1.min.js`, loaded as a global `$`).
 - `swimming.html` loads `script.js` with `<script type="module">`.
 - Data lives in `.js` files that export a function returning a plain object or array. They are imported as ES modules.
-- Handlers used in inline HTML attributes (`onChange`, `onClick`) must be attached to `window` at the bottom of `script.js`. Examples are `window.saveTime` and `window.changeSwimmer`.
+- Handlers used in inline HTML attributes (`onChange`, `onClick`) must be attached to `window` at the bottom of `script.js`. The only one at present is `window.changeSwimmer`.
 - Styling is in `swimming.css`. `poker.css` belongs to the poker page.
-- State is held in `localStorage` with keys prefixed `child1-`: `child1-swimmer-number`, `child1-name`, `child1-age`, `child1-category`, and `child1-event-<Type>-<Distance>` for manual times.
+- The only state kept in `localStorage` is the selected swimmer, under `child1-swimmer-number` (also set from `?swimmer=<ID>`). Age group, name and category are derived from the ID on every render. Older keys (`child1-name`, `child1-age`, `child1-category`, `child1-event-*`) are no longer used.
 
 ## Formatting
 
@@ -22,15 +22,17 @@
   - The page loads with no console errors.
   - A swimmer with data renders cards, targets and club records.
   - New data files have valid JS syntax. `node --check <file>` works for non-module syntax checks, and `node --input-type=module -e "import('./file.js')"` works for modules.
+- To check rendering without a browser, bundle `script.js` with esbuild and load `swimming.html` in jsdom, installed in a temp folder outside the repo with pinned versions (for example `jsdom@24.1.0`, `esbuild@0.21.5`). A good regression check is to snapshot the rendered containers for every swimmer before a refactor and diff them afterwards. Delete the temp folder when done.
 - The workspace is a WSL path (`\\wsl.localhost\Ubuntu-24.04\...`). Git on the Windows side may fail with "dubious ownership". Prefer running git inside WSL.
 
 ## Known quirks (do not "fix" without asking)
 
 - `script.js` hard-imports `swimming-results-2026.js` and `swimming-2025-pbs.js`. Changing the season means editing those imports.
-- `swimming-render2025PBs.js` is an orphan module. Nothing in `swimming.html` references it, and it targets an element id (`2025-personal-bests-table`) that does not exist in the current HTML.
 - `swimming-results-2025.js` is also not imported by `script.js`. It is archive data, and `swimming-2025-pbs.js` is the derived flat list that is used.
 - Both results files export a function named `getResults`. Only one can be imported under that name at a time.
 - `BIRTH_YEAR_OFFSET = 1999` and the age maths are driven by the 2-digit field in position 2 of each result. See `data-formats.md`.
+- The page shows 50, 100, 200, 400, 800 and 1500m (`DISTANCES` in `script.js`). Only the regional data has 800m and 1500m (freestyle) times. Where there is no county time, cards compare against the regional time instead (tooltip says so).
+- Shared lists and helpers live at the top of `script.js` (`DISTANCES`, `STROKES`, `STROKE_ABBREVIATIONS`, `getTarget`, `secondsDifference`, `parseEventName`). Reuse them rather than adding new copies.
 - Year labels in the UI come from `SEASON_YEAR`, `LAST_SEASON_YEAR` and `TARGET_YEAR` in `script.js`. Do not hardcode years in strings.
 - `tools/import-meet.mjs` is a Node script for importing meets (see `data-formats.md`). It is not loaded by the site.
 - Several `HTML` strings are built with template literals and `innerHTML`. Swimmer names come from the repo's own data files, so there is no user-supplied HTML. If you add free text input, escape it.

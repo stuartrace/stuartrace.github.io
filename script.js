@@ -9,7 +9,17 @@ const regionalTimesData = getRegionalTimes();
 const results = getResults();
 const meetEntries = getEntries();
 const BIRTH_YEAR_OFFSET = 1999;
+const SWIMMER_STORAGE_KEY = "child1-swimmer-number";
 
+// Season years used in labels. Update these when rolling over to a new season.
+const SEASON_YEAR = 2026; // current results season
+const LAST_SEASON_YEAR = 2025; // previous season PBs shown for comparison
+const TARGET_YEAR = 2027; // the year the qualifying times are for
+
+// Events shown on the page. Stroke order is alphabetical, matching the target tables.
+const DISTANCES = ["50m", "100m", "200m", "400m", "800m", "1500m"];
+const STROKES = ["Backstroke", "Breaststroke", "Butterfly", "Freestyle", "Individual Medley"];
+const RECORD_STROKE_ORDER = ["Freestyle", "Backstroke", "Breaststroke", "Butterfly", "Individual Medley"];
 const STROKE_ABBREVIATIONS = {
   Backstroke: "Back",
   Breaststroke: "Breast",
@@ -18,10 +28,8 @@ const STROKE_ABBREVIATIONS = {
   "Individual Medley": "IM",
 };
 
-// Season years used in labels. Update these when rolling over to a new season.
-const SEASON_YEAR = 2026; // current results season
-const LAST_SEASON_YEAR = 2025; // previous season PBs shown for comparison
-const TARGET_YEAR = 2027; // the year the qualifying times are for
+// A time within this fraction of a qualifying time is shown as "close" (yellow).
+const CLOSE_THRESHOLD = 0.03;
 
 const swimmersSeedMap = new Map([
   ["1732229|Noah Race|14|Open/Male", ["1732229", "Noah Race", "14", "Open/Male"]],
@@ -59,54 +67,136 @@ const uniqueSwimmers = [...mergedSwimmersMap.values()]
   }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
 /**
- * Reads swimmer details from form inputs and persists them to localStorage.
+ * Converts a swim time string to seconds.
+ *
+ * @param {string} time - Time in format "MM:SS.ss" or "SS.ss".
+ * @returns {number} The time converted to total seconds (NaN if there is no valid time).
  */
-function saveData() {
-  const age = document.getElementById("age").value;
-  const name = document.getElementById("name").value;
-  const category = document.getElementById("category").value;
-  const swimmerNumber = document.getElementById("swimmerNumber").value;
-  localStorage.setItem("child1-age", age);
-  localStorage.setItem("child1-name", name);
-  localStorage.setItem("child1-category", category);
-  localStorage.setItem("child1-swimmer-number", swimmerNumber);
-  loadData();
+function getTimeAsSeconds(time) {
+  if (time?.includes(":")) {
+    return parseFloat(time.split(":")[0]) * 60 + parseFloat(time.split(":")[1]);
+  }
+  return parseFloat(time);
 }
 
 /**
- * Handles swimmer selection change from the dropdown, calculates age, and refreshes the UI.
+ * Formats a swim time consistently with two decimals and no leading zero on the minutes,
+ * e.g. "31.6" becomes "31.60" and "05:06.5" becomes "5:06.50". Unreadable values are returned as given.
+ *
+ * @param {string} time - Time in format "MM:SS.ss" or "SS.ss" (any padding).
+ * @returns {string} The formatted time.
  */
-export function changeSwimmer() {
-  const swimmerId = $("#recordedSwimmers").val();
-  const profile = getSwimmerProfile(swimmerId);
-  if (!profile) {
-    return;
+function formatSwimTime(time) {
+  const seconds = getTimeAsSeconds(time);
+  if (!Number.isFinite(seconds)) {
+    return time;
   }
-  writeSwimmerToLocalStorage(profile.age, profile.name, profile.category, profile.id);
-  showSwimmerDetailsInBoxes(profile.age, profile.name, profile.id);
-  try {
-    history.replaceState(null, "", `?swimmer=${profile.id}`);
-  } catch (e) {
-    console.warn("Could not update URL:", e);
+  if (seconds < 60) {
+    return seconds.toFixed(2);
   }
-
-  loadData();
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${(seconds - minutes * 60).toFixed(2).padStart(5, "0")}`;
 }
 
 /**
- * Works out a swimmer's age group from their two-digit year of birth.
- * Swimmers born in or after the current two-digit year (e.g. adults with "62") default to the oldest group.
+ * Seconds by which a time is slower (positive) or faster (negative) than a target.
+ *
+ * @param {string} time - The swimmer's time.
+ * @param {string} target - The target time. May be empty or undefined if there is no target.
+ * @returns {number|null} The difference in seconds, or null if either time is missing.
+ */
+function secondsDifference(time, target) {
+  const difference = getTimeAsSeconds(time) - getTimeAsSeconds(target);
+  return Number.isFinite(difference) ? difference : null;
+}
+
+/**
+ * Returns the CSS class for a delta value relative to a target time.
+ * Green if under, yellow if within 3%, red otherwise.
+ *
+ * @param {number} delta - Difference in seconds (swimmer time minus target time).
+ * @param {number} targetSeconds - The target time in seconds.
+ * @returns {string} CSS class name.
+ */
+function deltaClass(delta, targetSeconds) {
+  if (isNaN(delta) || delta > 0) {
+    return delta / targetSeconds <= CLOSE_THRESHOLD ? "close-delta" : "negative-delta";
+  }
+  return "positive-delta";
+}
+
+/**
+ * Looks up a qualifying time. Missing categories, distances, strokes or ages all give an empty string.
+ *
+ * @param {Object} data - Target data (county or regional).
+ * @param {string} category - "Male" or "Female".
+ * @param {string} distance - e.g. "50m".
+ * @param {string} stroke - Full stroke name, e.g. "Freestyle".
+ * @param {number} age - Age group.
+ * @returns {string} The qualifying time, or "" if there isn't one.
+ */
+function getTarget(data, category, distance, stroke, age) {
+  return data?.[category]?.[distance]?.[stroke]?.[age] || "";
+}
+
+/**
+ * Splits a results event name such as "100 Individual Medley" into its distance ("100m") and stroke.
+ *
+ * @param {string} eventName - Event name as stored in the results.
+ * @returns {{distance: string, stroke: string}} The distance with an "m" suffix and the full stroke name.
+ */
+function parseEventName(eventName) {
+  const [distance, ...strokeParts] = eventName.split(" ");
+  return { distance: `${distance}m`, stroke: strokeParts.join(" ") };
+}
+
+/**
+ * Escapes text for safe use inside HTML.
+ *
+ * @param {string} text - The text to escape.
+ * @returns {string} The escaped text.
+ */
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+/**
+ * Age from a two-digit year of birth, e.g. "14" in 2026 gives 13. This is the age at the end of the target
+ * year, which is what the qualifying times use. Adults and unknown years (not before the current two-digit
+ * year, e.g. "62") give Infinity, so callers cap the result.
  *
  * @param {string|number} yearOfBirth - Two-digit year of birth as stored in the results.
- * @returns {number} Age group between 0 and 17 (17 means 17+).
+ * @returns {number} The age, or Infinity for adults.
+ */
+function ageFromYearOfBirth(yearOfBirth) {
+  const currentYear = new Date().getFullYear();
+  const born = Number(yearOfBirth);
+  return born < currentYear % 100 ? currentYear - BIRTH_YEAR_OFFSET - born : Infinity;
+}
+
+/**
+ * Age group used for qualifying times. Capped at 17 (shown as "17+").
+ *
+ * @param {string|number} yearOfBirth - Two-digit year of birth.
+ * @returns {number} Age group up to 17.
  */
 function getSwimmerAge(yearOfBirth) {
-  const currentYear = new Date().getFullYear();
-  if (yearOfBirth < currentYear.toString().slice(-2)) {
-    return Math.min(currentYear - BIRTH_YEAR_OFFSET - yearOfBirth, 17);
-  }
-  return 17;
+  return Math.min(ageFromYearOfBirth(yearOfBirth), 17);
+}
+
+/**
+ * Age group used for club records, where everyone 18 or over (and adults) share one group.
+ *
+ * @param {string|number} yearOfBirth - Two-digit year of birth.
+ * @returns {number} Age group up to 18.
+ */
+function getRecordAgeGroup(yearOfBirth) {
+  return Math.min(ageFromYearOfBirth(yearOfBirth), 18);
 }
 
 /**
@@ -130,101 +220,6 @@ function getSwimmerProfile(id) {
 }
 
 /**
- * Persists swimmer details to localStorage.
- *
- * @param {number|string} age - The swimmer's age.
- * @param {string} name - The swimmer's full name.
- * @param {string} category - The swimmer's category ("Male" or "Female").
- * @param {string} id - The swimmer's unique ID.
- */
-function writeSwimmerToLocalStorage(age, name, category, id) {
-  localStorage.setItem("child1-age", age);
-  localStorage.setItem("child1-name", name);
-  localStorage.setItem("child1-category", category);
-  localStorage.setItem("child1-swimmer-number", id);
-}
-
-/**
- * Renders the swimmer's name, ID link, and age into the swimmer output section.
- *
- * @param {number|string} age - The swimmer's age.
- * @param {string} name - The swimmer's full name.
- * @param {string} id - The swimmer's unique ID.
- */
-function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEventsSwum, totalDistanceCompleted, regionalQualifiedCount) {
-  const displayAge = Number(age) >= 17 ? "17+" : age;
-  const qualifiedStat =
-    qualifiedCount != null && qualifiedCount > 0
-      ? `<div class="swimmer-card-stat qualified-pill" role="group" aria-label="Qualified for ${qualifiedCount} county event${qualifiedCount !== 1 ? "s" : ""} in ${TARGET_YEAR}"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">${TARGET_YEAR} counties</div></div>`
-      : "";
-  const regionalQualifiedStat =
-    regionalQualifiedCount != null && regionalQualifiedCount > 0
-      ? `<div class="swimmer-card-stat qualified-pill" role="group" aria-label="Qualified for ${regionalQualifiedCount} regional event${regionalQualifiedCount !== 1 ? "s" : ""} in ${TARGET_YEAR}"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">${TARGET_YEAR} regionals</div></div>`
-      : "";
-  const eventsText = numberOfEventsSwum != null ? `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""}` : "—";
-  const distanceText = totalDistanceCompleted != null ? `${totalDistanceCompleted}m` : "—";
-  $("#swimmerOutput").html(`
-    <div class="swimmer-card">
-      <div class="swimmer-card-stats">
-        ${regionalQualifiedStat}
-        ${qualifiedStat}
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${displayAge}</div><div class="swimmer-card-stat-label">Age group</div></div>
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${eventsText}</div><div class="swimmer-card-stat-label">this season</div></div>
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${distanceText}</div><div class="swimmer-card-stat-label">Total distance</div></div>
-      </div>
-      <div class="swimmer-card-key">
-        <span class="positive-delta key-badge">Green</span> = qualified &nbsp;
-        <span class="close-delta key-badge">Yellow</span> = within 3% &nbsp;
-        <span class="negative-delta key-badge">Red</span> = not qualified
-      </div>
-      <a class="swimmer-card-id" href="https://www.swimmingresults.org/individualbest/personal_best.php?mode=A&tiref=${id}" target="_blank" rel="noopener">Full profile - ${id}</a>
-    </div>
-  `);
-}
-
-/**
- * Looks up a swimmer by their ID from the input field, populates their details
- * from results data, saves to localStorage, and refreshes the UI.
- */
-export function lookupSwimmer() {
-  const swimmerNumber = document.getElementById("swimmerNumber").value;
-
-  if (swimmerNumber.length >= 7) {
-    localStorage.setItem("child1-swimmer-number", swimmerNumber);
-    const allResults = getResults();
-    const swimmersEvents = allResults.events.filter((event) => event.results.some((result) => result[0] === swimmerNumber));
-    if (swimmersEvents.length > 0) {
-      const swimmerEntry = swimmersEvents[0].results.find((result) => result[0] === swimmerNumber);
-      localStorage.setItem("child1-name", swimmerEntry[1]);
-      document.getElementById("name").value = swimmerEntry[1];
-      const today = new Date();
-      const age = today.getFullYear() - BIRTH_YEAR_OFFSET - swimmerEntry[2];
-      localStorage.setItem("child1-age", age);
-      $("#age").val(age);
-      const category = swimmerEntry[3] === "Female" ? "Female" : "Male";
-      localStorage.setItem("child1-category", category);
-      document.getElementById("category").value = category;
-      loadData();
-    }
-  }
-}
-
-/**
- * Returns the CSS class for a delta value relative to a county time.
- * Green if under, yellow if within 3%, red otherwise.
- *
- * @param {number} delta - Difference in seconds (swimmer time minus county time).
- * @param {number} countyTime - The county standard time in seconds.
- * @returns {string} CSS class name.
- */
-function deltaClass(delta, countyTime) {
-  if (isNaN(delta) || delta > 0) {
-    return delta / countyTime <= 0.03 ? "close-delta" : "negative-delta";
-  }
-  return "positive-delta";
-}
-
-/**
  * Builds a nested map of personal best times for a swimmer across a set of events.
  *
  * @param {Array<{eventName: string, date: string, results: string[][]}>} events - Events to search through.
@@ -235,13 +230,11 @@ function buildBestTimesMap(events, swimmerNumber) {
   const map = {};
   for (const event of events) {
     for (const result of event.results.filter((r) => r[0] === swimmerNumber)) {
-      const [distanceNum, ...styleParts] = result[5].split(" ");
-      const distance = distanceNum + "m";
-      const style = styleParts.join(" ");
+      const { distance, stroke } = parseEventName(result[5]);
       map[distance] ??= {};
-      map[distance][style] ??= {};
-      if (!map[distance][style].time || getTimeAsSeconds(result[7]) < getTimeAsSeconds(map[distance][style].time)) {
-        map[distance][style] = { time: result[7], eventName: event.eventName, date: event.date, points: result[8] };
+      map[distance][stroke] ??= {};
+      if (!map[distance][stroke].time || getTimeAsSeconds(result[7]) < getTimeAsSeconds(map[distance][stroke].time)) {
+        map[distance][stroke] = { time: result[7], eventName: event.eventName, date: event.date, points: result[8] };
       }
     }
   }
@@ -284,44 +277,174 @@ function formatMeetDates(startIso, endIso) {
   return `${dayMonth(start)} - ${dayMonth(end)}`;
 }
 
+// ---------------------------------------------------------------------------
+// Swimmer selection
+// ---------------------------------------------------------------------------
+
 /**
- * Escapes text for safe use inside HTML.
- *
- * @param {string} text - The text to escape.
- * @returns {string} The escaped text.
+ * Handles swimmer selection change from the dropdown and refreshes the UI.
  */
-function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+export function changeSwimmer() {
+  const swimmerId = $("#recordedSwimmers").val();
+  if (!getSwimmerProfile(swimmerId)) {
+    return;
+  }
+  localStorage.setItem(SWIMMER_STORAGE_KEY, swimmerId);
+  try {
+    // Keep other parameters (such as ?date=) when switching swimmer
+    const params = new URLSearchParams(window.location.search);
+    params.set("swimmer", swimmerId);
+    history.replaceState(null, "", `?${params}`);
+  } catch (e) {
+    console.warn("Could not update URL:", e);
+  }
+
+  loadData();
+}
+
+/**
+ * Renders the swimmer's stat pills, the colour key and the link to their full profile.
+ *
+ * @param {number|string} age - The swimmer's age group.
+ * @param {string} id - The swimmer's unique ID.
+ * @param {number} qualifiedCount - Number of events that beat the county time.
+ * @param {number} numberOfEventsSwum - Number of events swum this season.
+ * @param {number} totalDistanceCompleted - Total distance swum this season in metres.
+ * @param {number} regionalQualifiedCount - Number of events that beat the regional time.
+ */
+function showSwimmerDetailsInBoxes(age, id, qualifiedCount, numberOfEventsSwum, totalDistanceCompleted, regionalQualifiedCount) {
+  const displayAge = Number(age) >= 17 ? "17+" : age;
+  const qualifiedPill = (count, kind, label) =>
+    count > 0
+      ? `<div class="swimmer-card-stat qualified-pill" role="group" aria-label="Qualified for ${count} ${kind} event${count !== 1 ? "s" : ""} in ${TARGET_YEAR}"><div class="swimmer-card-stat-value">${count} event${count !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">${TARGET_YEAR} ${label}</div></div>`
+      : "";
+  const eventsText = `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""}`;
+  $("#swimmerOutput").html(`
+    <div class="swimmer-card">
+      <div class="swimmer-card-stats">
+        ${qualifiedPill(regionalQualifiedCount, "regional", "regionals")}
+        ${qualifiedPill(qualifiedCount, "county", "counties")}
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${displayAge}</div><div class="swimmer-card-stat-label">Age group</div></div>
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${eventsText}</div><div class="swimmer-card-stat-label">this season</div></div>
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${totalDistanceCompleted}m</div><div class="swimmer-card-stat-label">Total distance</div></div>
+      </div>
+      <div class="swimmer-card-key">
+        <span class="positive-delta key-badge">Green</span> = qualified &nbsp;
+        <span class="close-delta key-badge">Yellow</span> = within 3% &nbsp;
+        <span class="negative-delta key-badge">Red</span> = not qualified
+      </div>
+      <a class="swimmer-card-id" href="https://www.swimmingresults.org/individualbest/personal_best.php?mode=A&tiref=${id}" target="_blank" rel="noopener">Full profile - ${id}</a>
+    </div>
+  `);
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+/**
+ * Renders one fastest-time card: event, time, and how far it is from the qualifying time.
+ * The difference is against the county time, or the regional time when there is no county time
+ * (for example 800m and 1500m).
+ *
+ * @param {string} distance - e.g. "50m".
+ * @param {string} type - Full stroke name.
+ * @param {{time: string, eventName: string, date: string}} best - The swimmer's best swim for this event.
+ * @param {{category: string, age: number}} profile - The swimmer's category and age group.
+ * @param {boolean} markQualified - Whether to highlight the card when the time beats the qualifying time.
+ * @returns {string} HTML for the card.
+ */
+function renderTimeCard(distance, type, best, profile, markQualified) {
+  const countyTarget = getTarget(countyTimesData, profile.category, distance, type, profile.age);
+  const regionalTarget = getTarget(regionalTimesData, profile.category, distance, type, profile.age);
+  const countyDelta = secondsDifference(best.time, countyTarget);
+  const usingRegional = countyDelta === null;
+  const delta = usingRegional ? secondsDifference(best.time, regionalTarget) : countyDelta;
+  const target = usingRegional ? regionalTarget : countyTarget;
+
+  const deltaCell =
+    delta === null
+      ? `<div class="time-cell"></div>`
+      : `<div class="time-cell ${deltaClass(delta, getTimeAsSeconds(target))}"${usingRegional ? ' title="Compared with the regional qualifying time"' : ""}>${delta.toFixed(2)}</div>`;
+  const qualified = markQualified && delta !== null && delta < 0;
+
+  return (
+    `<div class='${markQualified ? `event-card ${qualified ? "qualified" : ""}` : "event-card"}'>` +
+    `<div class='event-card-top-row'><div class='event-title'>${distance} ${STROKE_ABBREVIATIONS[type]}</div><div class="time-cell">${best.time}</div>${deltaCell}</div>` +
+    `<div>On ${best.date} at ${best.eventName}</div>` +
+    `</div>`
+  );
+}
+
+/**
+ * Renders all fastest-time cards for a best-times map.
+ *
+ * @param {Object} bestTimesMap - Map from buildBestTimesMap.
+ * @param {{category: string, age: number}} profile - The swimmer's category and age group.
+ * @param {boolean} markQualified - Whether to highlight cards that beat the qualifying time.
+ * @returns {string[]} The card HTML strings, in distance then stroke order.
+ */
+function renderTimeCards(bestTimesMap, profile, markQualified) {
+  return DISTANCES.flatMap((distance) =>
+    STROKES.filter((type) => bestTimesMap[distance]?.[type]).map((type) => renderTimeCard(distance, type, bestTimesMap[distance][type], profile, markQualified)),
+  );
 }
 
 /**
  * Shows the selected swimmer's entries for any meet that is on today. Renders nothing when there is no
  * meet today or the swimmer isn't entered, so the box only appears on race days.
+ * Each entry shows the entry time, the swimmer's season best, how much that season best needs to drop to
+ * reach the county time (or the regional time when there is no county time), and whether the entry time
+ * already beats the county or regional qualifying time.
  *
- * @param {string} swimmerId - The selected swimmer's unique ID.
+ * @param {{id: string, category: string, age: number}} profile - The selected swimmer.
  */
-function renderMeetEntries(swimmerId) {
+function renderMeetEntries(profile) {
   const today = getTodayIso();
+  const seasonBest = buildBestTimesMap(results.events, profile.id);
   const html = meetEntries.meets
     .filter((meet) => meet.startDate <= today && today <= meet.endDate)
     .map((meet) => {
-      const swimmer = meet.swimmers.find((s) => s.swimmerId === swimmerId);
+      const swimmer = meet.swimmers.find((s) => s.swimmerId === profile.id);
       if (!swimmer || swimmer.events.length === 0) {
         return "";
       }
       const cards = [...swimmer.events]
         .sort((a, b) => Number(a.eventNumber) - Number(b.eventNumber))
         .map((entry) => {
-          const [distance, ...strokeParts] = entry.event.split(" ");
-          const stroke = strokeParts.join(" ");
-          const label = `Event ${entry.eventNumber} - ${distance}m ${STROKE_ABBREVIATIONS[stroke] ?? stroke}`;
-          return `<div class="event-card meet-entry-card"><div class="event-title">${escapeHtml(label)}</div><div class="time-cell">${escapeHtml(entry.entryTime ?? "NT")}</div></div>`;
+          const { distance, stroke } = parseEventName(entry.event);
+          const label = `#${entry.eventNumber} - ${distance} ${STROKE_ABBREVIATIONS[stroke] ?? stroke}`;
+          const best = seasonBest[distance]?.[stroke]?.time;
+          const entrySeconds = getTimeAsSeconds(entry.entryTime ?? "");
+          // How far the season best is from the county time (or the regional time when there is no county time)
+          const countyTarget = getTarget(countyTimesData, profile.category, distance, stroke, profile.age);
+          const gapTarget = countyTarget || getTarget(regionalTimesData, profile.category, distance, stroke, profile.age);
+          const gapKind = countyTarget ? "county" : "regional";
+          const gap = gapTarget && best ? secondsDifference(best, gapTarget) : null;
+          const gapBadge =
+            gap === null
+              ? ""
+              : gap > 0
+                ? `<span class="key-badge ${deltaClass(gap, getTimeAsSeconds(gapTarget))}">Drop ${gap.toFixed(2)}s for ${gapKind} time</span>`
+                : `<span class="key-badge positive-delta">Under ${gapKind} time</span>`;
+          // Only flag an entry that would qualify when the season best doesn't already (otherwise it just repeats the badge above)
+          const entryFlags = [
+            ["county", countyTimesData],
+            ["regional", regionalTimesData],
+          ]
+            .filter(([, data]) => {
+              const target = getTarget(data, profile.category, distance, stroke, profile.age);
+              return target && entrySeconds < getTimeAsSeconds(target) && !(best && getTimeAsSeconds(best) < getTimeAsSeconds(target));
+            })
+            .map(([kind]) => `<span class="key-badge positive-delta">Entry beats ${kind} time</span>`);
+          const detail = [best ? `PB: ${escapeHtml(formatSwimTime(best))}` : "No PB this year", gapBadge, ...entryFlags].filter(Boolean).join(" ");
+          return `<div class="event-card meet-entry-card"><div class="event-title">${escapeHtml(label)}</div><div class="time-cell">${escapeHtml(entry.entryTime ?? "NT")}</div><div class="meet-entry-detail">${detail}</div></div>`;
         })
         .join("");
       const count = swimmer.events.length;
       return `<div class="card">
-        <div class="sub-title">Today's entries - ${escapeHtml(meet.meetName)}</div>
-        <div class="meet-entries-meta">${escapeHtml(formatMeetDates(meet.startDate, meet.endDate))}${meet.location ? ` - ${escapeHtml(meet.location)}` : ""}
+        <div class="sub-title">Today's entries<br/>${escapeHtml(meet.meetName)}</div>
+        <div class="meet-entries-meta">${escapeHtml(formatMeetDates(meet.startDate, meet.endDate))}
           - ${count} event${count !== 1 ? "s" : ""} (times shown are entry times)</div>
         <div class="meet-entries-list">${cards}</div>
       </div>`;
@@ -331,8 +454,178 @@ function renderMeetEntries(swimmerId) {
 }
 
 /**
- * Main render function. Loads the selected swimmer from localStorage, computes
- * personal bests, county/regional deltas, and renders all UI sections.
+ * Renders a table of qualifying times for a swimmer's age and category, with each cell coloured by how
+ * close the swimmer's best time is. Columns are the distances present in the data.
+ *
+ * @param {Object} options
+ * @param {Object} options.data - Target data (county or regional).
+ * @param {string} options.label - Lower case name used in messages, e.g. "county".
+ * @param {string} options.headId - ID of the header row element.
+ * @param {string} options.bodyId - ID of the table body element.
+ * @param {{category: string, age: number}} options.profile - The swimmer's category and age group.
+ * @param {Object} options.achieved - Map of stroke > distance for times that have been achieved.
+ * @param {Object} options.bestTimes - The swimmer's best times (from buildBestTimesMap).
+ */
+function renderTargetsTable({ data, label, headId, bodyId, profile, achieved, bestTimes }) {
+  const { category, age } = profile;
+  const distances = DISTANCES.filter((distance) => Object.values(data).some((categoryData) => categoryData[distance]));
+  document.getElementById(headId).innerHTML = ["", ...distances].map((heading) => `<th>${heading}</th>`).join("");
+
+  const hasTimes = distances.some((distance) => STROKES.some((type) => getTarget(data, category, distance, type, age)));
+  if (!hasTimes) {
+    const firstAge = Math.min(
+      ...Object.values(data)
+        .flatMap((categoryData) => Object.values(categoryData))
+        .flatMap((strokes) => Object.values(strokes))
+        .flatMap((ages) => Object.keys(ages).filter((key) => ages[key]))
+        .map(Number),
+    );
+    const title = label.charAt(0).toUpperCase() + label.slice(1);
+    document.getElementById(bodyId).innerHTML =
+      `<tr><td colspan="${distances.length + 1}" class="not-applicable-cell">No ${label} qualifying times for age ${age}. ${title} times start at age ${firstAge}.</td></tr>`;
+    return;
+  }
+
+  const rows = STROKES.map((type) => {
+    const cells = distances.map((distance) => {
+      const target = getTarget(data, category, distance, type, age);
+      if (!target) {
+        return "<td class='not-applicable-cell'>n/a</td>";
+      }
+      if (achieved[type]?.[distance]) {
+        return `<td class='center positive-delta'>${target}</td>`;
+      }
+      const targetSeconds = getTimeAsSeconds(target);
+      const delta = getTimeAsSeconds(bestTimes?.[distance]?.[type]?.time) - targetSeconds;
+      return `<td class='center ${deltaClass(delta, targetSeconds)}'>${target}</td>`;
+    });
+    return `<tr><td>${type}</td>${cells.join("")}</tr>`;
+  });
+  document.getElementById(bodyId).innerHTML = rows.join("");
+}
+
+/**
+ * Merges the previous season's personal bests into the all-data map for comparison display.
+ *
+ * @param {string} swimmerNumber - The swimmer's unique ID.
+ * @param {Object} allDataMap - The current season data map to augment with last year's times.
+ */
+function mergeLastSeasonTimes(swimmerNumber, allDataMap) {
+  for (const result of get2025Results().filter((s) => s[0] === swimmerNumber)) {
+    const { distance, stroke } = parseEventName(result[5]);
+    if (allDataMap[distance]?.[stroke]) {
+      allDataMap[distance][stroke].lastYear = result[7];
+    }
+  }
+}
+
+/**
+ * Renders the combined data view showing PBs, county deltas, regional deltas,
+ * and previous season times as event cards.
+ *
+ * @param {Object} allDataMap - Nested map of distance > stroke > {thisYear, lastYear, countyDelta, regionalDelta, points}.
+ */
+function renderAllData(allDataMap) {
+  const deltaOutput = (label, delta) => `
+          <div class="event-data-row">
+            <div class="event-data-label">${label}:</div>
+            <div class="event-data-output align-right ${!delta || isNaN(delta) ? "not-applicable" : ""} ${delta > 0 ? "negative-delta" : ""} ${delta < 0 ? "positive-delta" : ""}">${delta && !isNaN(delta) ? delta : "n/a"}</div>
+          </div>`;
+
+  const rowsHtml = DISTANCES.flatMap((distance) =>
+    STROKES.map((stroke) => {
+      const entry = allDataMap[distance][stroke];
+      if (entry.thisYear.length === 0 && entry.lastYear.length === 0) {
+        return "";
+      }
+      return `<div class="event-card">
+          <div class="event-title-cell">${distance} ${STROKE_ABBREVIATIONS[stroke]}</div>
+          <div class="event-data-row">
+            <div class="event-data-label">PB:</div>
+            <div class="event-data-output align-right">${entry.thisYear.length > 0 ? entry.thisYear : "--"}</div>
+          </div>${deltaOutput("County", entry.countyDelta)}${deltaOutput("Region", entry.regionalDelta)}
+          <div class="event-data-row">
+            <div class="event-data-label not-applicable">${LAST_SEASON_YEAR}:</div>
+            <div class="event-data-output align-right not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
+          </div>
+        </div>`;
+    }),
+  ).join("");
+
+  document.getElementById("all-data-table").innerHTML = rowsHtml;
+}
+
+/**
+ * Renders club record tables grouped by gender, showing the fastest time
+ * for each age/stroke/distance combination across all events.
+ *
+ * @param {string|null} selectedName - Name of the selected swimmer, whose records are highlighted.
+ */
+function renderClubRecords(selectedName) {
+  const genders = [
+    { label: "Male", filter: (cat) => cat !== "Female" },
+    { label: "Female", filter: (cat) => cat === "Female" },
+  ];
+
+  const allResults = results.events.flatMap((event) => event.results);
+  const sortedAges = [...new Set(allResults.map((result) => getRecordAgeGroup(result[2])))].sort((a, b) => a - b);
+
+  let html = "";
+
+  for (const gender of genders) {
+    const records = {};
+
+    for (const result of allResults.filter((r) => gender.filter(r[3]))) {
+      const age = getRecordAgeGroup(result[2]);
+      const key = result[5];
+      records[key] ??= {};
+      if (!records[key][age] || getTimeAsSeconds(result[7]) < getTimeAsSeconds(records[key][age].time)) {
+        records[key][age] = { time: result[7], name: result[1] };
+      }
+    }
+
+    html += `<div class="card"><div class="sub-title">${gender.label} Records ${SEASON_YEAR}</div><div class="club-records-container">`;
+
+    for (const age of sortedAges) {
+      const rows = [];
+      for (const distance of DISTANCES) {
+        for (const stroke of RECORD_STROKE_ORDER) {
+          const distanceNumber = distance.replace("m", "");
+          const record = records[`${distanceNumber} ${stroke}`]?.[age];
+          if (!record) continue;
+          const cellClass = record.name === selectedName ? ' class="highlighted-swimmer"' : "";
+          rows.push(`<tr><td>${distanceNumber} ${STROKE_ABBREVIATIONS[stroke]}</td><td${cellClass}>${record.name} (${record.time})</td></tr>`);
+        }
+      }
+      if (rows.length === 0) continue;
+
+      html += `<table class="club-records-table">`;
+      html += `<thead><tr><th colspan="2">Age ${age}</th></tr>`;
+      html += `<tr><th>Event</th><th>Record</th></tr></thead>`;
+      html += `<tbody>${rows.join("")}</tbody></table>`;
+    }
+
+    html += `</div></div>`;
+  }
+
+  document.getElementById("club-records").innerHTML = html;
+}
+
+/**
+ * Clears every swimmer-specific section, for when no (known) swimmer is selected.
+ */
+function renderNoSwimmer() {
+  $("#swimmerOutput").html(`<div class="swimmer-card">Choose a swimmer from the list to see their times.</div>`);
+  for (const id of ["meet-entries", "recorded-times-cards", "recorded-l4-times-cards", "county-targets-table", "regional-targets-table", "all-data-table", "events-entered-cards"]) {
+    document.getElementById(id).innerHTML = "";
+  }
+  $("#recorded-l4-times-cards-holder").hide();
+  renderClubRecords(null);
+}
+
+/**
+ * Main render function. Works out the selected swimmer's profile, computes personal bests and
+ * county/regional deltas, and renders all UI sections.
  */
 export function loadData() {
   $("#recordedSwimmers").empty();
@@ -352,35 +645,21 @@ export function loadData() {
     );
   });
 
-  const swimmerNumber = localStorage.getItem("child1-swimmer-number");
+  const swimmerNumber = localStorage.getItem(SWIMMER_STORAGE_KEY);
   $("#recordedSwimmers").val(swimmerNumber || "");
 
-  document.getElementById("times-table").innerHTML = "";
-  $("#recorded-times-cards").empty();
-  $("#recorded-l4-times-cards").empty();
-  document.getElementById("events-entered-cards").innerHTML = "";
+  // Age, name and category always come from the swimmer ID, so nothing stale in localStorage
+  // (e.g. when arriving via a ?swimmer= link) can give the wrong age group or targets.
+  const profile = getSwimmerProfile(swimmerNumber);
+  if (!profile) {
+    renderNoSwimmer();
+    return;
+  }
+  const { age, name } = profile;
+
+  renderMeetEntries(profile);
 
   const swimmersEvents = results.events.filter((event) => event.results.some((result) => result[0] === swimmerNumber));
-
-  // Always derive age, name and category from the swimmer ID so a stale localStorage value
-  // (e.g. arriving via a ?swimmer= link) can't give the wrong age group or targets.
-  const profile = getSwimmerProfile(swimmerNumber);
-  if (profile) {
-    writeSwimmerToLocalStorage(profile.age, profile.name, profile.category, profile.id);
-  }
-
-  renderMeetEntries(swimmerNumber);
-
-  const age = Math.min(Number(localStorage.getItem("child1-age")), 17);
-  const name = localStorage.getItem("child1-name");
-  const category = localStorage.getItem("child1-category");
-
-  // if (!age?.length > 0 || !name?.length > 0 || !category?.length) {
-  //   document.getElementById("output").innerHTML = "Select a name, age and category to continue";
-  //   document.getElementById("enter-times-row").style.display = "none";
-  //   return;
-  // }
-
   document.getElementById("events-entered-cards").innerHTML = swimmersEvents
     .map((swimmersEvent) => `<div class="event-card">${swimmersEvent.eventName} - ${swimmersEvent.date}</div>`)
     .join("");
@@ -394,559 +673,84 @@ export function loadData() {
     swimmerNumber,
   );
 
-  document.getElementById("output").innerHTML = "";
-  document.getElementById("enter-times-row").style.display = "block";
-  const distances = ["50m", "100m", "200m", "400m"];
-  const personalTypes = ["Back", "Breast", "Butterfly", "Free", "IM"];
-  const recordedTypes = ["Backstroke", "Breaststroke", "Butterfly", "Freestyle", "Individual Medley"];
-
-  const personalToCountyTypeMap = {
-    Back: "Backstroke",
-    Breast: "Breaststroke",
-    Butterfly: "Butterfly",
-    Free: "Freestyle",
-    IM: "Individual Medley",
-  };
-
-  let allDataMap = Object.fromEntries(
-    distances.map((d) => [d, Object.fromEntries(recordedTypes.map((t) => [t, { lastYear: "", thisYear: "", countyDelta: "", regionalDelta: "" }]))]),
+  const allDataMap = Object.fromEntries(
+    DISTANCES.map((d) => [d, Object.fromEntries(STROKES.map((t) => [t, { lastYear: "", thisYear: "", countyDelta: "", regionalDelta: "" }]))]),
   );
-
-  let rowHtml = "";
-  let timesTableHtml = "";
-
-  // Render personal bests
-  for (const distance of distances) {
-    for (const type of personalTypes) {
-      rowHtml = "";
-      let thisTime = localStorage.getItem(`child1-event-${type}-${distance}`);
-      if (thisTime !== null) {
-        rowHtml = "<tr>";
-        rowHtml += `<td>${distance}</td><td>${type}</td><td class="time-cell">${thisTime}</td>`;
-
-        thisTime = getTimeAsSeconds(thisTime);
-        try {
-          const typeMapped = personalToCountyTypeMap[type];
-          let countyTime = countyTimesData[category][distance][typeMapped][age];
-          rowHtml += `<td class="time-cell">${countyTime}</td>`;
-          countyTime = getTimeAsSeconds(countyTime);
-          const delta = Number.parseFloat(thisTime) - Number.parseFloat(countyTime);
-          rowHtml += `<td class="time-cell ${deltaClass(delta, countyTime)}">${
-            isNaN(delta) ? "n/a" : delta.toFixed(2)
-          }</td><td class="delete-cross" onClick="deleteTime('child1', '${type}', '${distance}')">X</td>`;
-        } catch (err) {
-          console.log("err", err);
-          rowHtml += `<td class="time-cell"></td><td class="time-cell"></td><td class="delete-cross" onClick="deleteTime('child1', '${type}', '${distance}')">X</td>`;
-          continue;
-        }
-        rowHtml += "</tr>";
-      }
-      timesTableHtml += rowHtml;
-    }
-  }
-  document.getElementById("times-table").innerHTML = timesTableHtml;
-
-  const eventTimesTypeMap = {
-    Backstroke: "Back",
-    "Individual Medley": "IM",
-    Freestyle: "Free",
-    Breaststroke: "Breast",
-    Butterfly: "Fly",
-  };
 
   const countyTimesAchieved = {};
   const regionalTimesAchieved = {};
-
   let numberOfEventsSwum = 0;
   let totalDistanceCompleted = 0;
-  const recordedTimesCards = [];
 
-  // Render recorded times
-  for (const distance of distances) {
-    for (const type of recordedTypes) {
-      rowHtml = "";
-      let thisTime = null;
-      let countyDelta;
-      let regionalDelta;
-      let countyTime;
+  for (const distance of DISTANCES) {
+    for (const type of STROKES) {
+      const best = swimmerMapL3Plus[distance]?.[type];
+      if (!best) continue;
 
-      try {
-        thisTime = swimmerMapL3Plus[distance][type].time;
-      } catch (e) {
-        // console.log("Nah", e)
+      numberOfEventsSwum += 1;
+      totalDistanceCompleted += parseInt(distance);
+      const entry = allDataMap[distance][type];
+      entry.thisYear = best.time;
+      entry.points = best.points;
+
+      const countyDelta = secondsDifference(best.time, getTarget(countyTimesData, profile.category, distance, type, age));
+      if (countyDelta !== null) {
+        entry.countyDelta = countyDelta.toFixed(2);
+        if (countyDelta < 0) {
+          (countyTimesAchieved[type] ??= {})[distance] = true;
+        }
       }
 
-      if (thisTime !== null) {
-        numberOfEventsSwum += 1;
-        totalDistanceCompleted += parseInt(distance.replace("m", ""));
-        const printableTime = thisTime;
-        allDataMap[distance][type].thisYear = printableTime;
-        allDataMap[distance][type].points = swimmerMapL3Plus[distance][type].points;
-
-        thisTime = getTimeAsSeconds(thisTime);
-        try {
-          countyTime = getTimeAsSeconds(countyTimesData[category][distance][type][age]);
-          countyDelta = Number.parseFloat(thisTime) - Number.parseFloat(countyTime);
-          if (countyDelta < 0) {
-            if (!countyTimesAchieved[type]) {
-              countyTimesAchieved[type] = {};
-            }
-            countyTimesAchieved[type][distance] = {};
-          }
-          allDataMap[distance][type].countyDelta = countyDelta.toFixed(2);
-        } catch (err) {
-          console.log("err", err);
-          continue;
+      const regionalDelta = secondsDifference(best.time, getTarget(regionalTimesData, profile.category, distance, type, age));
+      if (regionalDelta !== null) {
+        entry.regionalDelta = regionalDelta.toFixed(2);
+        if (regionalDelta < 0) {
+          (regionalTimesAchieved[type] ??= {})[distance] = true;
         }
-
-        try {
-          let regionalTime = getTimeAsSeconds(regionalTimesData[category][distance][type][age]);
-          regionalDelta = Number.parseFloat(thisTime) - Number.parseFloat(regionalTime);
-          if (regionalDelta < 0) {
-            if (!regionalTimesAchieved[type]) {
-              regionalTimesAchieved[type] = {};
-            }
-            regionalTimesAchieved[type][distance] = {};
-          }
-          allDataMap[distance][type].regionalDelta = regionalDelta.toFixed(2);
-        } catch {
-          // no regional time for this event
-        }
-
-        let cardHtml = "";
-        cardHtml += `<div class='event-card ${countyDelta < 0 ? "qualified" : ""}'>`;
-        cardHtml += `<div class='event-card-top-row'><div class='event-title'>${distance} ${
-          eventTimesTypeMap[type]
-        }</div><div class="time-cell">${printableTime}</div> <div class="time-cell ${deltaClass(
-          countyDelta,
-          countyTime,
-        )}">${countyDelta.toFixed(2)}</div></div>`;
-        cardHtml += `<div>On ${swimmerMapL3Plus[distance][type].date} at ${swimmerMapL3Plus[distance][type].eventName}</div>`;
-        cardHtml += "</div>";
-
-        recordedTimesCards.push(cardHtml);
       }
     }
   }
 
+  const recordedTimesCards = renderTimeCards(swimmerMapL3Plus, profile, true);
   document.getElementById("recorded-times-cards").innerHTML = recordedTimesCards.length > 0 ? recordedTimesCards.join("") : "No swims found";
 
-  const qualifiedCount = Object.values(countyTimesAchieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
+  const countAchieved = (achieved) => Object.values(achieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
   const l4EventsSwum = Object.values(swimmerMapL4).reduce((sum, types) => sum + Object.keys(types).length, 0);
-  const l4DistanceCompleted = Object.entries(swimmerMapL4).reduce((sum, [dist, types]) => sum + Object.keys(types).length * parseInt(dist.replace("m", "")), 0);
-  const regionalQualifiedCount = Object.values(regionalTimesAchieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
+  const l4DistanceCompleted = Object.entries(swimmerMapL4).reduce((sum, [dist, types]) => sum + Object.keys(types).length * parseInt(dist), 0);
   showSwimmerDetailsInBoxes(
     age,
-    name,
     swimmerNumber,
-    qualifiedCount,
+    countAchieved(countyTimesAchieved),
     numberOfEventsSwum + l4EventsSwum,
     totalDistanceCompleted + l4DistanceCompleted,
-    regionalQualifiedCount,
+    countAchieved(regionalTimesAchieved),
   );
 
-  if (Object.keys(swimmerMapL4).length !== 0) {
-    renderLevel4Times(swimmerMapL4, distances, recordedTypes, eventTimesTypeMap, category, age);
-  } else {
-    document.getElementById("recorded-l4-times-cards").innerHTML = "No swims found";
-  }
+  const hasLevel4Times = Object.keys(swimmerMapL4).length !== 0;
+  $("#recorded-l4-times-cards-holder").toggle(hasLevel4Times);
+  document.getElementById("recorded-l4-times-cards").innerHTML = hasLevel4Times ? renderTimeCards(swimmerMapL4, profile, false).join("") : "No swims found";
 
-  allDataMap = render2026PBs(swimmerNumber, allDataMap);
-  renderCountyTargets(recordedTypes, age, category, countyTimesAchieved, swimmerMapL3Plus);
-  renderRegionalTargets(recordedTypes, age, category, regionalTimesAchieved, swimmerMapL3Plus);
+  mergeLastSeasonTimes(swimmerNumber, allDataMap);
+  renderTargetsTable({
+    data: countyTimesData,
+    label: "county",
+    headId: "county-targets-head",
+    bodyId: "county-targets-table",
+    profile,
+    achieved: countyTimesAchieved,
+    bestTimes: swimmerMapL3Plus,
+  });
+  renderTargetsTable({
+    data: regionalTimesData,
+    label: "regional",
+    headId: "regional-targets-head",
+    bodyId: "regional-targets-table",
+    profile,
+    achieved: regionalTimesAchieved,
+    bestTimes: swimmerMapL3Plus,
+  });
   renderAllData(allDataMap);
-  renderClubRecords();
-}
-
-/**
- * Appends a summary paragraph showing total events swum and distance completed.
-
-/**
- * Merges previous season (2025) personal bests into the all-data map for comparison display.
- *
- * @param {string} swimmerNumber - The swimmer's unique ID.
- * @param {Object} allDataMap - The current season data map to augment with last year's times.
- * @returns {Object} The updated allDataMap with lastYear fields populated.
- */
-function render2026PBs(swimmerNumber, allDataMap) {
-  const pbs = get2025Results();
-
-  const timesAchieved = pbs.filter((s) => s[0] === swimmerNumber);
-
-  for (const time of timesAchieved) {
-    const parts = time[5].split(" "); // e.g., ["200", "Individual", "medley"]
-    const distance = parts[0]; // "200"
-    const type = parts.slice(1).join(" "); // "Individual medley"
-    const points = time[8];
-
-    try {
-      allDataMap[distance + "m"][type].lastYear = time[7];
-    } catch (err) {
-      console.log("Couldn't render allDataMap times", err);
-      continue;
-    }
-  }
-
-  return allDataMap;
-}
-
-/**
- * Renders the combined data view showing PBs, county deltas, regional deltas,
- * and previous season times as event cards.
- *
- * @param {Object} allDataMap - Nested map of distance > stroke > {thisYear, lastYear, countyDelta, regionalDelta, points}.
- */
-function renderAllData(allDataMap) {
-  document.getElementById("all-data-table").innerHTML = "";
-
-  // Optional: control display order of strokes
-  const strokeOrder = ["Backstroke", "Breaststroke", "Butterfly", "Freestyle", "Individual Medley"];
-
-  // Optional: control display order of distances
-  const distanceOrder = ["50m", "100m", "200m", "400m"];
-
-  const rowsHtml = distanceOrder
-    .flatMap((distance) => {
-      const strokesObj = allDataMap[distance] || {};
-      return strokeOrder.map((stroke) => {
-        const entry = strokesObj[stroke] || {
-          lastYear: "",
-          thisYear: "",
-          countyDelta: "",
-          regionalDelta: "",
-          points: "",
-        };
-
-        const strokeMap = {
-          Backstroke: "Back",
-          Breaststroke: "Breast",
-          Butterfly: "Fly",
-          Freestyle: "Free",
-          "Individual Medley": "IM",
-        };
-
-        const eventLabel = `${distance} ${strokeMap[stroke]}`;
-
-        if (entry.thisYear.length === 0 && entry.lastYear.length === 0) {
-          return "";
-        }
-
-        return `<div class="event-card">
-          
-          <div class="event-title-cell">${eventLabel}</div>
-          
-          <div class="event-data-row">
-            <div class="event-data-label">PB:</div>
-            <div class="event-data-output align-right">${entry.thisYear && entry.thisYear.length > 0 ? entry.thisYear : "--"}</div>
-          </div>
-          <div class="event-data-row">
-            <div class="event-data-label">County:</div>
-            <div class="event-data-output align-right
-            ${entry.countyDelta.length === 0 || isNaN(entry.countyDelta) ? "not-applicable" : ""}
-            ${entry.countyDelta > 0 ? "negative-delta" : ""}
-            ${entry.countyDelta < 0 ? "positive-delta" : ""}
-            ">${entry.countyDelta ? entry.countyDelta : "n/a"}</div>
-          </div>
-          <div class="event-data-row">
-            <div class="event-data-label">Region:</div>
-            <div class="event-data-output align-right
-            ${entry.regionalDelta.length === 0 || isNaN(entry.regionalDelta) ? "not-applicable" : ""}
-            ${entry.regionalDelta > 0 ? "negative-delta" : ""}
-            ${entry.regionalDelta < 0 ? "positive-delta" : ""}
-            ">${entry.regionalDelta && !isNaN(entry.regionalDelta) ? entry.regionalDelta : "n/a"}</div>
-          </div>
-          <div class="event-data-row">
-            <div class="event-data-label not-applicable">${LAST_SEASON_YEAR}:</div>
-            <div class="event-data-output align-right not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
-          </div>
-        </div>`;
-      });
-    })
-    .join("");
-
-  document.getElementById("all-data-table").innerHTML = rowsHtml;
-}
-
-/**
- * Generates a table cell HTML string for a single county target time.
- *
- * @param {string} category - The swimmer's category ("Male" or "Female").
- * @param {string} type - The stroke type (e.g., "Freestyle").
- * @param {string} age - The swimmer's age.
- * @param {string} distance - The distance (e.g., "50m").
- * @param {boolean} achieved - Whether the swimmer has achieved this county time.
- * @returns {string} HTML string for the table cell.
- */
-function renderCountyTargetsCell(category, type, age, distance, achieved, swimmerMap) {
-  if (countyTimesData[category][distance][type][age] === "") {
-    return "<td class='not-applicable-cell'>n/a</td>";
-  }
-  if (!achieved) {
-    const swimmerTime = getTimeAsSeconds(swimmerMap?.[distance]?.[type]?.time);
-    const countyTime = getTimeAsSeconds(countyTimesData[category][distance][type][age]);
-    const delta = Number.parseFloat(swimmerTime) - Number.parseFloat(countyTime);
-    return `<td class='center ${deltaClass(delta, countyTime)}'>${countyTimesData[category][distance][type][age]}</td>`;
-  }
-  return `<td class='center positive-delta'>${countyTimesData[category][distance][type][age]}</td>`;
-}
-
-/**
- * Renders a table of county targets for a given set of recorded types, age, and category.
- * Updates the inner HTML of the element with ID "county-targets-table".
- *
- * @param {string[]} recordedTypes - An array of stroke types (e.g., "Freestyle", "Backstroke").
- * @param {string} age - The age of the swimmer, used to determine target times.
- * @param {string} category - The category of the swimmer (e.g., "Open/Male", "Female").
- * @param {Object} timesAchieved - Map of stroke > distance for times that have been achieved.
- */
-function renderCountyTargets(recordedTypes, age, category, timesAchieved, swimmerMap) {
-  let html = "";
-  for (const type of recordedTypes) {
-    let rowHtml = "<tr>";
-    rowHtml += "<td>" + type + "</td>";
-    rowHtml += renderCountyTargetsCell(category, type, age, "50m", timesAchieved[type] && timesAchieved[type]["50m"], swimmerMap);
-    rowHtml += renderCountyTargetsCell(category, type, age, "100m", timesAchieved[type] && timesAchieved[type]["100m"], swimmerMap);
-    rowHtml += renderCountyTargetsCell(category, type, age, "200m", timesAchieved[type] && timesAchieved[type]["200m"], swimmerMap);
-    rowHtml += renderCountyTargetsCell(category, type, age, "400m", timesAchieved[type] && timesAchieved[type]["400m"], swimmerMap);
-    rowHtml += "</tr>";
-    html += rowHtml;
-  }
-  document.getElementById("county-targets-table").innerHTML = html;
-}
-
-/**
- * Generates a table cell HTML string for a single regional target time.
- *
- * @param {string} category - The swimmer's category ("Male" or "Female").
- * @param {string} type - The stroke type (e.g., "Freestyle").
- * @param {string} age - The swimmer's age.
- * @param {string} distance - The distance (e.g., "50m").
- * @param {boolean} achieved - Whether the swimmer has achieved this regional time.
- * @returns {string} HTML string for the table cell.
- */
-function renderRegionalTargetsCell(category, type, age, distance, achieved, swimmerMap) {
-  if (
-    !regionalTimesData ||
-    !regionalTimesData[category] ||
-    !regionalTimesData[category][distance] ||
-    !regionalTimesData[category][distance][type] ||
-    !regionalTimesData[category][distance][type][age]
-  ) {
-    return "<td class='not-applicable-cell'>n/a</td>";
-  }
-  if (!achieved) {
-    const swimmerTime = getTimeAsSeconds(swimmerMap?.[distance]?.[type]?.time);
-    const regionalTime = getTimeAsSeconds(regionalTimesData[category][distance][type][age]);
-    const delta = Number.parseFloat(swimmerTime) - Number.parseFloat(regionalTime);
-    return `<td class='center ${deltaClass(delta, regionalTime)}'>${regionalTimesData[category][distance][type][age]}</td>`;
-  }
-  return `<td class='center positive-delta'>${regionalTimesData[category][distance][type][age]}</td>`;
-}
-
-/**
- * Renders a table of regional targets for a given set of recorded types, age, and category.
- * Updates the inner HTML of the element with ID "regional-targets-table".
- *
- * @param {string[]} recordedTypes - An array of stroke types (e.g., "Freestyle", "Backstroke").
- * @param {string} age - The age of the swimmer, used to determine target times.
- * @param {string} category - The category of the swimmer (e.g., "Open/Male", "Female").
- * @param {Object} timesAchieved - Map of stroke > distance for times that have been achieved.
- */
-function renderRegionalTargets(recordedTypes, age, category, timesAchieved, swimmerMap) {
-  const hasRegionalTimes = Object.values(regionalTimesData?.[category] ?? {}).some((strokes) =>
-    Object.values(strokes).some((ages) => ages[age]),
-  );
-  if (!hasRegionalTimes) {
-    document.getElementById("regional-targets-table").innerHTML =
-      `<tr><td colspan="5" class="not-applicable-cell">No regional qualifying times for age ${age}. Regional times start at age 11.</td></tr>`;
-    return;
-  }
-  let html = "";
-  for (const type of recordedTypes) {
-    let rowHtml = "<tr>";
-    rowHtml += "<td>" + type + "</td>";
-    rowHtml += renderRegionalTargetsCell(category, type, age, "50m", timesAchieved[type] && timesAchieved[type]["50m"], swimmerMap);
-    rowHtml += renderRegionalTargetsCell(category, type, age, "100m", timesAchieved[type] && timesAchieved[type]["100m"], swimmerMap);
-    rowHtml += renderRegionalTargetsCell(category, type, age, "200m", timesAchieved[type] && timesAchieved[type]["200m"], swimmerMap);
-    rowHtml += renderRegionalTargetsCell(category, type, age, "400m", timesAchieved[type] && timesAchieved[type]["400m"], swimmerMap);
-    rowHtml += "</tr>";
-    html += rowHtml;
-  }
-  document.getElementById("regional-targets-table").innerHTML = html;
-}
-
-/**
- * Renders Level 4 personal best times as event cards.
- *
- * @param {Object} swimmerMapL4 - Best times map for Level 4 events (from buildBestTimesMap).
- * @param {string[]} distances - Array of distances to iterate (e.g., ["50m", "100m", ...]).
- * @param {string[]} recordedTypes - Array of stroke types.
- * @param {Object} eventTimesTypeMap - Map of full stroke names to abbreviated display names.
- * @param {string} category - The swimmer's category.
- * @param {string} age - The swimmer's age.
- */
-function renderLevel4Times(swimmerMapL4, distances, recordedTypes, eventTimesTypeMap, category, age) {
-  $("#recorded-l4-times-cards-holder").show();
-  const cards = [];
-  for (const distance of distances) {
-    for (const type of recordedTypes) {
-      let thisTime = null;
-
-      try {
-        thisTime = swimmerMapL4[distance][type].time;
-      } catch (e) {
-        continue;
-      }
-
-      if (thisTime !== null) {
-        const printableTime = thisTime;
-        thisTime = getTimeAsSeconds(thisTime);
-
-        let deltaHtml = "";
-        try {
-          const countyTime = getTimeAsSeconds(countyTimesData[category][distance][type][age]);
-          const delta = Number.parseFloat(thisTime) - Number.parseFloat(countyTime);
-          deltaHtml = `<div class="time-cell ${deltaClass(delta, countyTime)}">${isNaN(delta) ? "n/a" : delta.toFixed(2)}</div>`;
-        } catch (e) {
-          deltaHtml = `<div class="time-cell"></div>`;
-        }
-
-        let cardHtml = "<div class='event-card'>";
-        cardHtml += `<div class='event-card-top-row'><div class='event-title'>${distance} ${eventTimesTypeMap[type]}</div><div class="time-cell">${printableTime}</div>${deltaHtml}</div>`;
-        cardHtml += `<div>On ${swimmerMapL4[distance][type].date} at ${swimmerMapL4[distance][type].eventName}</div>`;
-        cardHtml += "</div>";
-
-        cards.push(cardHtml);
-      }
-    }
-  }
-  document.getElementById("recorded-l4-times-cards").innerHTML = cards.join("");
-}
-
-/**
- * Renders club record tables grouped by gender, showing the fastest time
- * for each age/stroke/distance combination across all events.
- */
-function renderClubRecords() {
-  const distances = ["50m", "100m", "200m", "400m"];
-  const strokes = ["Freestyle", "Backstroke", "Breaststroke", "Butterfly", "Individual Medley"];
-  const strokeAbbrev = {
-    Freestyle: "Free",
-    Backstroke: "Back",
-    Breaststroke: "Breast",
-    Butterfly: "Fly",
-    "Individual Medley": "IM",
-  };
-  const genders = [
-    { label: "Male", filter: (cat) => cat !== "Female" },
-    { label: "Female", filter: (cat) => cat === "Female" },
-  ];
-
-  const selectedName = localStorage.getItem("child1-name");
-
-  const ages = new Set();
-  for (const event of results.events) {
-    for (const result of event.results) {
-      if (Number(result[2] < new Date().getFullYear().toString().slice(-2))) {
-        ages.add(new Date().getFullYear() - BIRTH_YEAR_OFFSET - Number(result[2]));
-      } else {
-        ages.add(18);
-      }
-    }
-  }
-  const sortedAges = [...ages].sort((a, b) => a - b);
-
-  let html = "";
-
-  for (const gender of genders) {
-    const records = {};
-
-    for (const event of results.events) {
-      for (const result of event.results) {
-        if (!gender.filter(result[3])) continue;
-        let age = 18;
-        if (Number(result[2] < new Date().getFullYear().toString().slice(-2))) {
-          age = new Date().getFullYear() - BIRTH_YEAR_OFFSET - Number(result[2]);
-        }
-        const key = result[5];
-        records[key] ??= {};
-        if (!records[key][age] || getTimeAsSeconds(result[7]) < getTimeAsSeconds(records[key][age].time)) {
-          records[key][age] = { time: result[7], name: result[1] };
-        }
-      }
-    }
-
-    html += `<div class="card"><div class="sub-title">${gender.label} Records ${SEASON_YEAR}</div><div class="club-records-container">`;
-
-    for (const age of sortedAges) {
-      const rows = [];
-      for (const distance of distances) {
-        for (const stroke of strokes) {
-          const key = `${distance.replace("m", "")} ${stroke}`;
-          if (!records[key] || !records[key][age]) continue;
-          const isSelected = records[key][age].name === selectedName;
-          const cellClass = isSelected ? ' class="highlighted-swimmer"' : "";
-          rows.push(
-            `<tr><td>${distance.replace("m", "")} ${strokeAbbrev[stroke]}</td><td${cellClass}>${records[key][age].name} (${records[key][age].time})</td></tr>`,
-          );
-        }
-      }
-      if (rows.length === 0) continue;
-
-      html += `<table class="club-records-table">`;
-      html += `<thead><tr><th colspan="2">Age ${age}</th></tr>`;
-      html += `<tr><th>Event</th><th>Record</th></tr></thead>`;
-      html += `<tbody>${rows.join("")}</tbody></table>`;
-    }
-
-    html += `</div></div>`;
-  }
-
-  document.getElementById("club-records").innerHTML = html;
-}
-
-/**
- * Validates and saves a manually entered time to localStorage, then refreshes the UI.
- */
-function saveTime() {
-  const type = document.getElementById("type").value;
-  const distance = document.getElementById("distance").value;
-  const timeEntry = document.getElementById("time-entry").value;
-
-  const shortTimeRegExp = /^[0-5]?[0-9]\.[0-9]{2}$/;
-  const minutesRegExp = /^([0-9]|10):[0-5][0-9]\.[0-9]{2}$/;
-
-  if (shortTimeRegExp.test(timeEntry) || minutesRegExp.test(timeEntry)) {
-    localStorage.setItem(`child1-event-${type}-${distance}`, timeEntry);
-    loadData();
-  } else {
-    alert("Time entry must use the format 1:23.45 or 12.34");
-  }
-}
-
-/**
- * Converts a swim time string to seconds.
- *
- * @param {string} time - Time in format "MM:SS.ss" or "SS.ss".
- * @returns {number} The time converted to total seconds.
- */
-function getTimeAsSeconds(time) {
-  if (time?.includes(":")) {
-    return parseFloat(time.split(":")[0]) * 60 + parseFloat(time.split(":")[1]);
-  }
-  return parseFloat(time);
-}
-
-/**
- * Removes a manually entered time from localStorage and refreshes the UI.
- *
- * @param {string} child - The child identifier (currently always "child1").
- * @param {string} type - The stroke type abbreviation (e.g., "Back", "Free").
- * @param {string} distance - The distance (e.g., "50m").
- */
-function deleteTime(child, type, distance) {
-  localStorage.removeItem(`child1-event-${type}-${distance}`);
-  loadData();
+  renderClubRecords(name);
 }
 
 document.querySelectorAll(".target-year").forEach((el) => {
@@ -955,11 +759,7 @@ document.querySelectorAll(".target-year").forEach((el) => {
 
 const urlSwimmerId = new URLSearchParams(window.location.search).get("swimmer");
 if (urlSwimmerId) {
-  localStorage.setItem("child1-swimmer-number", urlSwimmerId);
+  localStorage.setItem(SWIMMER_STORAGE_KEY, urlSwimmerId);
 }
-window.saveTime = saveTime;
-window.deleteTime = deleteTime;
-window.saveData = saveData;
-window.lookupSwimmer = lookupSwimmer;
 window.changeSwimmer = changeSwimmer;
 loadData();

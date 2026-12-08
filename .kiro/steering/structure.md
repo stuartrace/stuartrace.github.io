@@ -9,7 +9,6 @@ swimming-regional-times.js     East Region QTs             -> getRegionalTimes()
 swimming-results-2026.js       Current season meet results -> getResults()   (imported by script.js)
 swimming-results-2025.js       Last season meet results    -> getResults()   (archive, not imported)
 swimming-2025-pbs.js           Last season PBs, flat list  -> get2025Results() (imported by script.js)
-swimming-render2025PBs.js      Orphan renderer for 2025 PBs (unused by swimming.html)
 swimming-entries.js            Meet entries (race-day box)  -> getEntries()    (generated, imported by script.js)
 tools/import-meet.mjs          CLI to import a meet from swimmingresults.org into the results file
 tools/import-entries.mjs       CLI to turn a HY-TEK entries report into swimming-entries.js
@@ -20,28 +19,31 @@ jquery-3.7.1.min.js            Vendored jQuery
 
 ## script.js map
 
+Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABBREVIATIONS`, `CLOSE_THRESHOLD`, and the year constants `SEASON_YEAR`, `LAST_SEASON_YEAR`, `TARGET_YEAR`.
+
 | Function | Purpose |
 | --- | --- |
 | `swimmersSeedMap` | Hand-maintained list of swimmers who should appear in the dropdown even with no results yet. |
 | `uniqueSwimmers` | Seed list merged with every swimmer found in the results, sorted by name. |
-| `getSwimmerAge(yob)` / `getSwimmerProfile(id)` | Work out age group (capped at 17), name and category from a swimmer ID. The only place age is derived. |
-| `changeSwimmer()` | Dropdown handler. Uses the profile, saves to `localStorage`, updates the URL, calls `loadData()`. |
-| `loadData()` | Main render. Builds best-time maps, deltas, and every section of the page. |
+| `getTimeAsSeconds`, `formatSwimTime`, `secondsDifference`, `deltaClass` | Time parsing, consistent display (`31.6` -> `31.60`, `05:06.5` -> `5:06.50`), difference against a target (null if either is missing), and the green/yellow/red class. |
+| `getTarget(data, category, distance, stroke, age)` | Safe lookup of a county or regional time. Returns `""` when there isn't one. |
+| `parseEventName("100 Individual Medley")` | Returns `{ distance: "100m", stroke: "Individual Medley" }`. |
+| `ageFromYearOfBirth`, `getSwimmerAge`, `getRecordAgeGroup` | The only places age is derived. Age group is capped at 17 for targets and 18 for club records. |
+| `getSwimmerProfile(id)` | Age group, name and category from a swimmer ID. |
+| `changeSwimmer()` | Dropdown handler. Saves the ID, updates the URL (keeping other params such as `?date=`), calls `loadData()`. |
+| `loadData()` | Main render. Builds best-time maps, deltas, and every section of the page. Shows a prompt if no known swimmer is selected. |
 | `buildBestTimesMap(events, id)` | Returns `{ "50m": { Freestyle: { time, eventName, date, points } } }` using the fastest time. |
-| `deltaClass(delta, qt)` | Maps a delta to green, yellow (within 3%), or red CSS classes. |
-| `renderCountyTargets` / `renderRegionalTargets` | Target tables (+ `...Cell` helpers). |
-| `renderLevel4Times` | Level 4 cards. |
-| `renderMeetEntries(id)` | Fills `#meet-entries` with the swimmer's entries for any meet on today's date (empty otherwise). Uses `getTodayIso()`, which honours a `?date=` override. |
-| `render2026PBs` | Despite the name, it merges **2025** times into `allDataMap.lastYear`. |
+| `renderTimeCard` / `renderTimeCards` | Fastest-time cards for Level 3+ and Level 4. The delta is against the county time, or the regional time when there is no county time. |
+| `renderTargetsTable(options)` | One function for both the county and regional target tables. Columns come from the distances present in the data. |
+| `renderMeetEntries(profile)` | Fills `#meet-entries` with the swimmer's entries for any meet on today's date (empty otherwise). Each entry shows "PB:" (best this season), the drop needed to reach the county time (regional if none), and "Under ..." or "Entry beats ..." badges (no duplicates). Uses `getTodayIso()`, which honours a `?date=` override. |
+| `mergeLastSeasonTimes` | Merges the previous season's times into `allDataMap.lastYear`. |
 | `renderAllData` | Combined PB, county, region and last-year cards. |
-| `renderClubRecords` | Fastest time per event and age, split by gender. |
-| `getTimeAsSeconds(str)` | Parses `"SS.ss"`, `"M:SS.ss"` or `"MM:SS.ss"` into seconds. |
-| `saveTime` / `deleteTime` / `lookupSwimmer` / `saveData` | Manual time entry and legacy helpers. |
+| `renderClubRecords(name)` | Fastest time per event and age, split by gender. Highlights the selected swimmer. |
 
 ## Data flow
 
 1. `getResults()` returns events. `loadData()` filters them to the selected swimmer's ID.
 2. Events are split by `level`. Level below 4 goes to `swimmerMapL3Plus` and level 4 goes to `swimmerMapL4`.
-3. For each distance (50, 100, 200, 400) and stroke, the fastest time is compared with `countyTimesData[category][distance][stroke][age]` and `regionalTimesData[...]`.
+3. For each distance and stroke, the fastest time is compared with `getTarget(countyTimesData, ...)` and `getTarget(regionalTimesData, ...)`.
 4. `allDataMap[distance][stroke]` collects `{ lastYear, thisYear, countyDelta, regionalDelta, points }` for `renderAllData`.
-5. Only 50, 100, 200 and 400m are displayed. 800m and 1500m times exist in the data and regional QTs, but the UI ignores them.
+5. Events with no target (for example county 800m) show as "n/a" or fall back to the regional time. Nothing should print `undefined` or `NaN`.

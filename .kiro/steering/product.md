@@ -8,13 +8,14 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 ## What the swimming tracker does
 
 - The user picks a swimmer from a dropdown. The choice is stored in `localStorage` and in the `?swimmer=<ID>` URL param.
-- On the day of a meet (between its start and end dates), a "Today's entries" box appears under the Swimmer box. It lists the selected swimmer's entered events with entry times. It is hidden on other days and for swimmers who aren't entered. Data comes from `swimming-entries.js`.
+- On the day of a meet (between its start and end dates), a "Today's entries" box appears under the Swimmer box. It lists the selected swimmer's entered events, one card per event, with the entry time, the swimmer's "PB:" (their fastest time this season in the results data, not an all-time PB), how much that PB must drop to reach the county time (e.g. "Drop 1.12s for county time", coloured with the usual green/yellow/red, or the regional time when there is no county time), and an "Under county time" badge (green) when the PB is already under it. An "Entry beats county/regional time" badge appears only when the entry time would qualify but the PB does not yet. It is hidden on other days and for swimmers who aren't entered. Data comes from `swimming-entries.js`.
 - It shows that swimmer's fastest times this season, split into Level 3+ and Level 4 meets.
 - It compares each time with the **Suffolk county qualifying times (QTs)** and the **East Region qualifying times**, for the swimmer's age and gender.
 - It shows green/yellow/red status against targets, a count of events qualified, events swum and total distance.
 - It shows last season's (2025) times beside this season's.
 - It shows club records by age and gender, built from all the logged results.
-- A manual "Enter a time" form stores personal times in `localStorage` only. It is a legacy feature, and the club results data is the main source.
+- Events covered are 50, 100, 200, 400, 800 and 1500m. 800m and 1500m only have regional qualifying times.
+- The old manual "Enter a time" and "Personal bests" sections were removed. All times now come from the club results data.
 
 ## Domain terms
 

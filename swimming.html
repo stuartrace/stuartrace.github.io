@@ -18,7 +18,6 @@
         </div>
       </div>
       <div id="meet-entries"></div>
-      <div id="output"></div>
       <div class="card">
         <div class="sub-title">Fastest Level 3+ times</div>
         <div id="recorded-times-cards"></div>
@@ -32,13 +31,7 @@
           <div class="sub-title">County targets for <span class="target-year">2027</span></div>
           <table>
             <thead>
-              <tr>
-                <th></th>
-                <th>50m</th>
-                <th>100m</th>
-                <th>200m</th>
-                <th>400m</th>
-              </tr>
+              <tr id="county-targets-head"></tr>
             </thead>
             <tbody id="county-targets-table"></tbody>
           </table>
@@ -52,13 +45,7 @@
           <div class="sub-title">Regional targets for <span class="target-year">2027</span></div>
           <table>
             <thead>
-              <tr>
-                <th></th>
-                <th>50m</th>
-                <th>100m</th>
-                <th>200m</th>
-                <th>400m</th>
-              </tr>
+              <tr id="regional-targets-head"></tr>
             </thead>
             <tbody id="regional-targets-table"></tbody>
           </table>
@@ -74,59 +61,7 @@
         <div id="events-entered-cards"></div>
       </div>
       <div id="club-records"></div>
-      <div class="row" id="enter-times-row">
-        <div class="card">
-          <div class="sub-title">Enter a time</div>
-          <span class="row-split">
-            <label for="type">Type</label>
-            <select id="type">
-              <option id="Back">Back</option>
-              <option id="Breast">Breast</option>
-              <option id="Butterfly">Butterfly</option>
-              <option id="Free">Free</option>
-              <option id="IM">IM</option>
-            </select>
-            <label for="distance">Distance</label>
-            <select id="distance">
-              <option id="50">50m</option>
-              <option id="100">100m</option>
-              <option id="200">200m</option>
-              <option id="400">400m</option>
-            </select>
-            <label for="time-entry">Time</label>
-            <input type="text" id="time-entry" size="8" placeholder="e.g. 54.32 or 1:54.32" />
-          </span>
-          <input type="button" value="Save time" onClick="saveTime()" />
-        </div>
-      </div>
-      <div class="card">
-        <div class="sub-title">Personal bests</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Distance</th>
-              <th>Type</th>
-              <th>Time</th>
-              <th>County time</th>
-              <th>Delta</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="times-table"></tbody>
-        </table>
-
-        <div class="note">
-          Please note, manually entered personal bests are stored in your browser on the device you're using. County times are compared for 50m to 400m (400m
-          is freestyle only).
-        </div>
-      </div>
     </div>
 
-    <style type="text/css">
-      .cell {
-        display: inline;
-        width: 200px;
-      }
-    </style>
   </body>
 </html>
