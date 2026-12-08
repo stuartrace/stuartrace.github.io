@@ -1,0 +1,32 @@
+# Product overview
+
+This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrelated pages:
+
+- `swimming.html` is the main app. It is a swimming times tracker for **Felixstowe Waves** swimming club.
+- `index.html` is a separate "Pokerboard" blind timer (`poker.css`, `images/poker-*`, `images/monterey`). It is unrelated to swimming. Leave it alone unless asked.
+
+## What the swimming tracker does
+
+- The user picks a swimmer from a dropdown. The choice is stored in `localStorage` and in the `?swimmer=<ID>` URL param.
+- It shows that swimmer's fastest times this season, split into Level 3+ and Level 4 meets.
+- It compares each time with the **Suffolk county qualifying times (QTs)** and the **East Region qualifying times**, for the swimmer's age and gender.
+- It shows green/amber/red status against targets, a count of events qualified, events swum and total distance.
+- It shows last season's (2025) times beside this season's.
+- It shows club records by age and gender, built from all the logged results.
+- A manual "Enter a time" form stores personal times in `localStorage` only. It is a legacy feature, and the club results data is the main source.
+
+## Domain terms
+
+- **Counties**: Suffolk County Championships. Qualifying times come from `suffolkswimming.org.uk`.
+- **Regionals**: East Region Championships. Qualifying times come from `eastswimming.org.uk`.
+- **QT**: qualifying time. A swimmer qualifies when their time is **lower** than the QT (negative delta).
+- **Meet level**: 1 to 4. Level 1 and 2 are championship style meets. Level 3 is open or development meets. Level 4 is novice meets and club champs. Level 3 and above (`level < 4`) counts toward the "Fastest Level 3+ times" and county/regional comparisons. Level 4 times are shown separately.
+- **Age group**: 10 to 17, capped at 17 (shown as "17+"). Regional times start at age 11.
+- **Category**: results use `"Open/Male"` or `"Female"`. Target tables use `Male` or `Female`. Anything not `"Female"` maps to `Male`.
+- **Season**: the targets in the UI are labelled "for 2027", and results are logged per calendar year in `swimming-results-<year>.js`.
+
+## Colour key
+
+- Green (`positive-delta`): qualified, so the time is under the QT.
+- Amber (`amber-delta`): within 3% of the QT.
+- Red (`negative-delta`): not qualified.
