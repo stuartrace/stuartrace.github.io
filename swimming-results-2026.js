@@ -767,7 +767,7 @@ export function getResults() {
           ["1576896", "Emma Lindsey", "15", "Female", "Felixstowe", "400 Individual Medley", "F", "07:35.1", "176"],
         ],
       },
-{
+      {
         eventName: "Braintree Xmas Cracker",
         date: "21st Nov",
         level: "3",
@@ -902,8 +902,8 @@ export function getResults() {
           ["1732216", "Primrose Hands", "17", "Female", "Felixstowe", "100 Individual Medley", "F", "01:54.88", "110"],
           ["1866224", "Molly Grimwood", "16", "Female", "Felixstowe", "100 Individual Medley", "F", "02:00.92", "94"],
           ["1707523", "Ayla-Rue Filby", "17", "Female", "Felixstowe", "100 Individual Medley", "F", "02:07.76", "80"],
-        }
-      
+        ],
+      },
     ],
   };
 }
