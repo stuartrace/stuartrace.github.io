@@ -107,11 +107,15 @@ function writeSwimmerToLocalStorage(age, name, category, id) {
  * @param {string} name - The swimmer's full name.
  * @param {string} id - The swimmer's unique ID.
  */
-function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEventsSwum, totalDistanceCompleted) {
+function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEventsSwum, totalDistanceCompleted, regionalQualifiedCount) {
   const displayAge = Number(age) >= 17 ? "17+" : age;
   const qualifiedStat =
     qualifiedCount != null && qualifiedCount > 0
       ? `<div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 counties</div></div>`
+      : "";
+  const regionalQualifiedStat =
+    regionalQualifiedCount != null && regionalQualifiedCount > 0
+      ? `<div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 regionals</div></div>`
       : "";
   const eventsText = numberOfEventsSwum != null ? `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""} swum` : "—";
   const distanceText = totalDistanceCompleted != null ? `${totalDistanceCompleted}m total` : "—";
@@ -124,6 +128,7 @@ function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEvents
       <div class="swimmer-card-stats">
         <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${displayAge}</div><div class="swimmer-card-stat-label">Age group</div></div>
         ${qualifiedStat}
+        ${regionalQualifiedStat}
         <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${eventsText}</div><div class="swimmer-card-stat-label">This season</div></div>
         <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${distanceText}</div><div class="swimmer-card-stat-label">Distance</div></div>
       </div>
@@ -397,7 +402,16 @@ export function loadData() {
   const qualifiedCount = Object.values(countyTimesAchieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
   const l4EventsSwum = Object.values(swimmerMapL4).reduce((sum, types) => sum + Object.keys(types).length, 0);
   const l4DistanceCompleted = Object.entries(swimmerMapL4).reduce((sum, [dist, types]) => sum + Object.keys(types).length * parseInt(dist.replace("m", "")), 0);
-  showSwimmerDetailsInBoxes(age, name, swimmerNumber, qualifiedCount, numberOfEventsSwum + l4EventsSwum, totalDistanceCompleted + l4DistanceCompleted);
+  const regionalQualifiedCount = Object.values(regionalTimesAchieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
+  showSwimmerDetailsInBoxes(
+    age,
+    name,
+    swimmerNumber,
+    qualifiedCount,
+    numberOfEventsSwum + l4EventsSwum,
+    totalDistanceCompleted + l4DistanceCompleted,
+    regionalQualifiedCount,
+  );
 
   if (Object.keys(swimmerMapL4).length !== 0) {
     renderLevel4Times(swimmerMapL4, distances, recordedTypes, eventTimesTypeMap, category, age);
@@ -584,7 +598,7 @@ function renderRegionalTargetsCell(category, type, age, distance, achieved, swim
     !regionalTimesData[category] ||
     !regionalTimesData[category][distance] ||
     !regionalTimesData[category][distance][type] ||
-    regionalTimesData[category][distance][type][age] === ""
+    !regionalTimesData[category][distance][type][age]
   ) {
     return "<td class='not-applicable-cell'>n/a</td>";
   }
@@ -607,6 +621,14 @@ function renderRegionalTargetsCell(category, type, age, distance, achieved, swim
  * @param {Object} timesAchieved - Map of stroke > distance for times that have been achieved.
  */
 function renderRegionalTargets(recordedTypes, age, category, timesAchieved, swimmerMap) {
+  const hasRegionalTimes = Object.values(regionalTimesData?.[category] ?? {}).some((strokes) =>
+    Object.values(strokes).some((ages) => ages[age]),
+  );
+  if (!hasRegionalTimes) {
+    document.getElementById("regional-targets-table").innerHTML =
+      `<tr><td colspan="5" class="not-applicable-cell">No regional qualifying times for age ${age}. Regional times start at age 11.</td></tr>`;
+    return;
+  }
   let html = "";
   for (const type of recordedTypes) {
     let rowHtml = "<tr>";
