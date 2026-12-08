@@ -111,32 +111,29 @@ function showSwimmerDetailsInBoxes(age, name, id, qualifiedCount, numberOfEvents
   const displayAge = Number(age) >= 17 ? "17+" : age;
   const qualifiedStat =
     qualifiedCount != null && qualifiedCount > 0
-      ? `<div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 counties</div></div>`
+      ? `<div class="swimmer-card-stat qualified-pill"><div class="swimmer-card-stat-value">${qualifiedCount} event${qualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 counties</div></div>`
       : "";
   const regionalQualifiedStat =
     regionalQualifiedCount != null && regionalQualifiedCount > 0
-      ? `<div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 regionals</div></div>`
+      ? `<div class="swimmer-card-stat qualified-pill"><div class="swimmer-card-stat-value">${regionalQualifiedCount} event${regionalQualifiedCount !== 1 ? "s" : ""} qualified</div><div class="swimmer-card-stat-label">2027 regionals</div></div>`
       : "";
-  const eventsText = numberOfEventsSwum != null ? `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""} swum` : "—";
-  const distanceText = totalDistanceCompleted != null ? `${totalDistanceCompleted}m total` : "—";
+  const eventsText = numberOfEventsSwum != null ? `${numberOfEventsSwum} event${numberOfEventsSwum !== 1 ? "s" : ""}` : "—";
+  const distanceText = totalDistanceCompleted != null ? `${totalDistanceCompleted}m` : "—";
   $("#swimmerOutput").html(`
     <div class="swimmer-card">
-      <div class="swimmer-card-name">
-        <span>${name}</span>
-        <a class="swimmer-card-id" href="https://www.swimmingresults.org/individualbest/personal_best.php?mode=A&tiref=${id}" target="_blank" rel="noopener">${id}</a>
-      </div>
       <div class="swimmer-card-stats">
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${displayAge}</div><div class="swimmer-card-stat-label">Age group</div></div>
-        ${qualifiedStat}
         ${regionalQualifiedStat}
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${eventsText}</div><div class="swimmer-card-stat-label">This season</div></div>
-        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${distanceText}</div><div class="swimmer-card-stat-label">Distance</div></div>
+        ${qualifiedStat}
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${displayAge}</div><div class="swimmer-card-stat-label">Age group</div></div>
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${eventsText}</div><div class="swimmer-card-stat-label">this season</div></div>
+        <div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${distanceText}</div><div class="swimmer-card-stat-label">Total distance</div></div>
       </div>
       <div class="swimmer-card-key">
         <span class="positive-delta key-badge">Green</span> = qualified &nbsp;
         <span class="amber-delta key-badge">Amber</span> = within 3% &nbsp;
         <span class="negative-delta key-badge">Red</span> = not qualified
       </div>
+      <a class="swimmer-card-id" href="https://www.swimmingresults.org/individualbest/personal_best.php?mode=A&tiref=${id}" target="_blank" rel="noopener">Full profile - ${id}</a>
     </div>
   `);
 }
