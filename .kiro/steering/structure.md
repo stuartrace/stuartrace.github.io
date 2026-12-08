@@ -34,7 +34,7 @@ Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABB
 | `loadData()` | Main render. Builds best-time maps, deltas, and every section of the page. Shows a prompt if no known swimmer is selected. |
 | `buildBestTimesMap(events, id)` | Returns `{ "50m": { Freestyle: { time, eventName, date, points } } }` using the fastest time. |
 | `renderTimeCard` / `renderTimeCards` | Fastest-time cards for Level 3+ and Level 4. The delta is against the county time, or the regional time when there is no county time. |
-| `renderTargetsTable(options)` | One function for both the county and regional target tables. Columns come from the distances present in the data. |
+| `renderTargetsTable(options)` | One function for both the county and regional target tables. Columns are `TARGET_TABLE_DISTANCES` (50 to 400m), limited to distances present in the data. |
 | `renderMeetEntries(profile)` | Fills `#meet-entries` with the swimmer's entries for any meet on today's date (empty otherwise). Each entry shows "PB:" (best this season), the drop needed to reach the county time (regional if none), and "Under ..." or "Entry beats ..." badges (no duplicates). Uses `getTodayIso()`, which honours a `?date=` override. |
 | `mergeLastSeasonTimes` | Merges the previous season's times into `allDataMap.lastYear`. |
 | `renderAllData` | Combined PB, county, region and last-year cards. |

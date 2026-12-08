@@ -14,7 +14,7 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 - It shows green/yellow/red status against targets, a count of events qualified, events swum and total distance.
 - It shows last season's (2025) times beside this season's.
 - It shows club records by age and gender, built from all the logged results.
-- Events covered are 50, 100, 200, 400, 800 and 1500m. 800m and 1500m only have regional qualifying times.
+- Events covered are 50, 100, 200, 400, 800 and 1500m. 800m and 1500m only have regional qualifying times, and they are not shown as columns in the target tables.
 - The old manual "Enter a time" and "Personal bests" sections were removed. All times now come from the club results data.
 
 ## Domain terms

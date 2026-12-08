@@ -18,6 +18,8 @@ const TARGET_YEAR = 2027; // the year the qualifying times are for
 
 // Events shown on the page. Stroke order is alphabetical, matching the target tables.
 const DISTANCES = ["50m", "100m", "200m", "400m", "800m", "1500m"];
+// Columns shown in the county and regional target tables. 800m and 1500m are left out on purpose.
+const TARGET_TABLE_DISTANCES = ["50m", "100m", "200m", "400m"];
 const STROKES = ["Backstroke", "Breaststroke", "Butterfly", "Freestyle", "Individual Medley"];
 const RECORD_STROKE_ORDER = ["Freestyle", "Backstroke", "Breaststroke", "Butterfly", "Individual Medley"];
 const STROKE_ABBREVIATIONS = {
@@ -468,7 +470,7 @@ function renderMeetEntries(profile) {
  */
 function renderTargetsTable({ data, label, headId, bodyId, profile, achieved, bestTimes }) {
   const { category, age } = profile;
-  const distances = DISTANCES.filter((distance) => Object.values(data).some((categoryData) => categoryData[distance]));
+  const distances = TARGET_TABLE_DISTANCES.filter((distance) => Object.values(data).some((categoryData) => categoryData[distance]));
   document.getElementById(headId).innerHTML = ["", ...distances].map((heading) => `<th>${heading}</th>`).join("");
 
   const hasTimes = distances.some((distance) => STROKES.some((type) => getTarget(data, category, distance, type, age)));
