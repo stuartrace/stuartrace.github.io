@@ -2,11 +2,21 @@ import { getData } from "./swimming-county-times.js";
 import { getRegionalTimes } from "./swimming-regional-times.js";
 import { getResults } from "./swimming-results-2026.js";
 import { get2025Results } from "./swimming-2025-pbs.js";
+import { getEntries } from "./swimming-entries.js";
 
 const countyTimesData = getData();
 const regionalTimesData = getRegionalTimes();
 const results = getResults();
+const meetEntries = getEntries();
 const BIRTH_YEAR_OFFSET = 1999;
+
+const STROKE_ABBREVIATIONS = {
+  Backstroke: "Back",
+  Breaststroke: "Breast",
+  Butterfly: "Fly",
+  Freestyle: "Free",
+  "Individual Medley": "IM",
+};
 
 // Season years used in labels. Update these when rolling over to a new season.
 const SEASON_YEAR = 2026; // current results season
@@ -239,6 +249,88 @@ function buildBestTimesMap(events, swimmerNumber) {
 }
 
 /**
+ * Returns today's date as YYYY-MM-DD in local time. A `?date=YYYY-MM-DD` URL parameter overrides it,
+ * which is handy for previewing the meet-day box before (or after) a meet.
+ *
+ * @returns {string} The date as an ISO string.
+ */
+function getTodayIso() {
+  const override = new URLSearchParams(window.location.search).get("date");
+  if (override && /^\d{4}-\d{2}-\d{2}$/.test(override)) {
+    return override;
+  }
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Formats a meet's date range, e.g. "Fri 11 - Sun 13 Dec", "Sat 12 Dec" or "Mon 30 Nov - Wed 2 Dec".
+ *
+ * @param {string} startIso - Start date as YYYY-MM-DD.
+ * @param {string} endIso - End date as YYYY-MM-DD.
+ * @returns {string} A short human readable range.
+ */
+function formatMeetDates(startIso, endIso) {
+  const start = new Date(`${startIso}T00:00:00`);
+  const end = new Date(`${endIso}T00:00:00`);
+  const day = (date) => `${date.toLocaleDateString("en-GB", { weekday: "short" })} ${date.getDate()}`;
+  const dayMonth = (date) => `${day(date)} ${date.toLocaleDateString("en-GB", { month: "short" })}`;
+  if (startIso === endIso) {
+    return dayMonth(start);
+  }
+  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
+    return `${day(start)} - ${dayMonth(end)}`;
+  }
+  return `${dayMonth(start)} - ${dayMonth(end)}`;
+}
+
+/**
+ * Escapes text for safe use inside HTML.
+ *
+ * @param {string} text - The text to escape.
+ * @returns {string} The escaped text.
+ */
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
+/**
+ * Shows the selected swimmer's entries for any meet that is on today. Renders nothing when there is no
+ * meet today or the swimmer isn't entered, so the box only appears on race days.
+ *
+ * @param {string} swimmerId - The selected swimmer's unique ID.
+ */
+function renderMeetEntries(swimmerId) {
+  const today = getTodayIso();
+  const html = meetEntries.meets
+    .filter((meet) => meet.startDate <= today && today <= meet.endDate)
+    .map((meet) => {
+      const swimmer = meet.swimmers.find((s) => s.swimmerId === swimmerId);
+      if (!swimmer || swimmer.events.length === 0) {
+        return "";
+      }
+      const cards = [...swimmer.events]
+        .sort((a, b) => Number(a.eventNumber) - Number(b.eventNumber))
+        .map((entry) => {
+          const [distance, ...strokeParts] = entry.event.split(" ");
+          const stroke = strokeParts.join(" ");
+          const label = `Event ${entry.eventNumber} - ${distance}m ${STROKE_ABBREVIATIONS[stroke] ?? stroke}`;
+          return `<div class="event-card meet-entry-card"><div class="event-title">${escapeHtml(label)}</div><div class="time-cell">${escapeHtml(entry.entryTime ?? "NT")}</div></div>`;
+        })
+        .join("");
+      const count = swimmer.events.length;
+      return `<div class="card">
+        <div class="sub-title">Today's entries - ${escapeHtml(meet.meetName)}</div>
+        <div class="meet-entries-meta">${escapeHtml(formatMeetDates(meet.startDate, meet.endDate))}${meet.location ? ` - ${escapeHtml(meet.location)}` : ""}
+          - ${count} event${count !== 1 ? "s" : ""} (times shown are entry times)</div>
+        <div class="meet-entries-list">${cards}</div>
+      </div>`;
+    })
+    .join("");
+  document.getElementById("meet-entries").innerHTML = html;
+}
+
+/**
  * Main render function. Loads the selected swimmer from localStorage, computes
  * personal bests, county/regional deltas, and renders all UI sections.
  */
@@ -276,6 +368,8 @@ export function loadData() {
   if (profile) {
     writeSwimmerToLocalStorage(profile.age, profile.name, profile.category, profile.id);
   }
+
+  renderMeetEntries(swimmerNumber);
 
   const age = Math.min(Number(localStorage.getItem("child1-age")), 17);
   const name = localStorage.getItem("child1-name");

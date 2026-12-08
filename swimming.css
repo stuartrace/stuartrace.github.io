@@ -270,6 +270,34 @@ tr.not-applicable-row td {
   }
 }
 
+.meet-entries-list {
+  display: grid;
+  grid-template-columns: 25% 25% 25% auto;
+  gap: 10px;
+}
+
+/* One line per entry: blue event label on the left, entry time on the right */
+.meet-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  & .event-title {
+    flex: 1;
+    background-color: var(--highlight-colour);
+    border-radius: 5px;
+    padding: 3px 5px;
+  }
+
+  & .time-cell {
+    white-space: nowrap;
+  }
+}
+
+.meet-entries-meta {
+  margin-bottom: 10px;
+}
+
 .multi-table-holder {
   display: grid;
   grid-template-columns: 50% 50%;
@@ -295,7 +323,8 @@ tr.not-applicable-row td {
     grid-template-columns: 33% 33% auto;
   }
 
-  #recorded-l4-times-cards {
+  #recorded-l4-times-cards,
+  .meet-entries-list {
     display: grid;
     grid-template-columns: 33% 33% auto;
   }
@@ -312,7 +341,8 @@ tr.not-applicable-row td {
     grid-template-columns: 100%;
   }
 
-  #recorded-l4-times-cards {
+  #recorded-l4-times-cards,
+  .meet-entries-list {
     display: grid;
     grid-template-columns: 100%;
   }

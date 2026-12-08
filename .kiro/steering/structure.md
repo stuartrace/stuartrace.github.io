@@ -10,7 +10,9 @@ swimming-results-2026.js       Current season meet results -> getResults()   (im
 swimming-results-2025.js       Last season meet results    -> getResults()   (archive, not imported)
 swimming-2025-pbs.js           Last season PBs, flat list  -> get2025Results() (imported by script.js)
 swimming-render2025PBs.js      Orphan renderer for 2025 PBs (unused by swimming.html)
-tools/import-meet.mjs        CLI to import a meet from swimmingresults.org into the results file
+swimming-entries.js            Meet entries (race-day box)  -> getEntries()    (generated, imported by script.js)
+tools/import-meet.mjs          CLI to import a meet from swimmingresults.org into the results file
+tools/import-entries.mjs       CLI to turn a HY-TEK entries report into swimming-entries.js
 index.html, poker.css, images/ Unrelated poker blind timer page
 jquery-3.7.1.min.js            Vendored jQuery
 .prettierrc.json               Prettier (printWidth 160)
@@ -29,6 +31,7 @@ jquery-3.7.1.min.js            Vendored jQuery
 | `deltaClass(delta, qt)` | Maps a delta to green, yellow (within 3%), or red CSS classes. |
 | `renderCountyTargets` / `renderRegionalTargets` | Target tables (+ `...Cell` helpers). |
 | `renderLevel4Times` | Level 4 cards. |
+| `renderMeetEntries(id)` | Fills `#meet-entries` with the swimmer's entries for any meet on today's date (empty otherwise). Uses `getTodayIso()`, which honours a `?date=` override. |
 | `render2026PBs` | Despite the name, it merges **2025** times into `allDataMap.lastYear`. |
 | `renderAllData` | Combined PB, county, region and last-year cards. |
 | `renderClubRecords` | Fastest time per event and age, split by gender. |

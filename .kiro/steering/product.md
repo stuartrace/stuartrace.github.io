@@ -8,6 +8,7 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 ## What the swimming tracker does
 
 - The user picks a swimmer from a dropdown. The choice is stored in `localStorage` and in the `?swimmer=<ID>` URL param.
+- On the day of a meet (between its start and end dates), a "Today's entries" box appears under the Swimmer box. It lists the selected swimmer's entered events with entry times. It is hidden on other days and for swimmers who aren't entered. Data comes from `swimming-entries.js`.
 - It shows that swimmer's fastest times this season, split into Level 3+ and Level 4 meets.
 - It compares each time with the **Suffolk county qualifying times (QTs)** and the **East Region qualifying times**, for the swimmer's age and gender.
 - It shows green/yellow/red status against targets, a count of events qualified, events swum and total distance.
