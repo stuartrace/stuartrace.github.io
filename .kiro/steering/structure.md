@@ -30,8 +30,10 @@ Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABB
 | `parseEventName("100 Individual Medley")` | Returns `{ distance: "100m", stroke: "Individual Medley" }`. |
 | `ageFromYearOfBirth`, `getSwimmerAge`, `getRecordAgeGroup` | The only places age is derived. Age group is capped at 17 for targets and 18 for club records. |
 | `getSwimmerProfile(id)` | Age group, name and category from a swimmer ID. |
-| `changeSwimmer()` | Dropdown handler. Saves the ID, updates the URL (keeping other params such as `?date=`), calls `loadData()`. |
-| `loadData()` | Main render. Builds best-time maps, deltas, and every section of the page. Shows a prompt if no known swimmer is selected. |
+| `changeSwimmer()` | Dropdown handler. Saves the ID (or clears it for "Club summary"), updates the URL (keeping other params such as `?date=`, dropping `?view=`), calls `loadData()`. |
+| `loadData()` | Main render. Decides between the swimmer page and the club summary (summary when no known swimmer is selected or `?view=summary`), then builds best-time maps, deltas, and every section of the page. |
+| `compareBestTimes(profile, bestTimesMap)` | The one place a swimmer's best times are compared with the county and regional times. Used by the swimmer page and by the summary. |
+| `buildClubSummary()` / `renderClubSummary()` | Club-wide totals (qualified and close times, swimmers, meets, swims) and the summary view. Hides `#swimmer-sections`. |
 | `buildBestTimesMap(events, id)` | Returns `{ "50m": { Freestyle: { time, eventName, date, points } } }` using the fastest time. |
 | `renderTimeCard` / `renderTimeCards` | Fastest-time cards for Level 3+ and Level 4. The delta is against the county time, or the regional time when there is no county time. |
 | `renderTargetsTable(options)` | One function for both the county and regional target tables. Columns are `TARGET_TABLE_DISTANCES` (50 to 400m), limited to distances present in the data. |
@@ -39,6 +41,8 @@ Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABB
 | `mergeLastSeasonTimes` | Merges the previous season's times into `allDataMap.lastYear`. |
 | `renderAllData` | Combined PB, county, region and last-year cards. |
 | `renderClubRecords(name)` | Fastest time per event and age, split by gender. Highlights the selected swimmer. |
+
+`swimming.html` wraps the swimmer-only cards (fastest times, targets, all data, events entered) in `#swimmer-sections`, which is hidden on the summary. `#meet-entries` and `#club-records` sit outside it.
 
 ## Data flow
 

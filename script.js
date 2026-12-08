@@ -10,6 +10,8 @@ const results = getResults();
 const meetEntries = getEntries();
 const BIRTH_YEAR_OFFSET = 1999;
 const SWIMMER_STORAGE_KEY = "child1-swimmer-number";
+// Dropdown value for the club summary page (shown when no swimmer is selected, or with ?view=summary)
+const SUMMARY_OPTION = "summary";
 
 // Season years used in labels. Update these when rolling over to a new season.
 const SEASON_YEAR = 2026; // current results season
@@ -287,16 +289,22 @@ function formatMeetDates(startIso, endIso) {
  * Handles swimmer selection change from the dropdown and refreshes the UI.
  */
 export function changeSwimmer() {
-  const swimmerId = $("#recordedSwimmers").val();
-  if (!getSwimmerProfile(swimmerId)) {
+  const selected = $("#recordedSwimmers").val();
+  // Keep other parameters (such as ?date=) when switching
+  const params = new URLSearchParams(window.location.search);
+  params.delete("view");
+  if (selected === SUMMARY_OPTION) {
+    localStorage.removeItem(SWIMMER_STORAGE_KEY);
+    params.delete("swimmer");
+  } else if (getSwimmerProfile(selected)) {
+    localStorage.setItem(SWIMMER_STORAGE_KEY, selected);
+    params.set("swimmer", selected);
+  } else {
     return;
   }
-  localStorage.setItem(SWIMMER_STORAGE_KEY, swimmerId);
   try {
-    // Keep other parameters (such as ?date=) when switching swimmer
-    const params = new URLSearchParams(window.location.search);
-    params.set("swimmer", swimmerId);
-    history.replaceState(null, "", `?${params}`);
+    const query = params.toString();
+    history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   } catch (e) {
     console.warn("Could not update URL:", e);
   }
@@ -345,23 +353,48 @@ function showSwimmerDetailsInBoxes(age, id, qualifiedCount, numberOfEventsSwum, 
 // ---------------------------------------------------------------------------
 
 /**
+ * Compares each of a swimmer's best times with the county and regional qualifying times for their
+ * age group and category. Events with no best time are left out. A delta is null when there is no
+ * qualifying time for that event; negative means the swimmer is under (has beaten) the qualifying time.
+ * This is the one place the comparison is done, for both the swimmer page and the club summary.
+ *
+ * @param {{category: string, age: number}} profile - The swimmer's category and age group.
+ * @param {Object} bestTimesMap - Map from buildBestTimesMap.
+ * @returns {Array<{distance: string, type: string, best: Object, countyTarget: string, regionalTarget: string, countyDelta: (number|null), regionalDelta: (number|null)}>}
+ *   One entry per event swum, in distance then stroke order.
+ */
+function compareBestTimes(profile, bestTimesMap) {
+  return DISTANCES.flatMap((distance) =>
+    STROKES.filter((type) => bestTimesMap[distance]?.[type]).map((type) => {
+      const best = bestTimesMap[distance][type];
+      const countyTarget = getTarget(countyTimesData, profile.category, distance, type, profile.age);
+      const regionalTarget = getTarget(regionalTimesData, profile.category, distance, type, profile.age);
+      return {
+        distance,
+        type,
+        best,
+        countyTarget,
+        regionalTarget,
+        countyDelta: secondsDifference(best.time, countyTarget),
+        regionalDelta: secondsDifference(best.time, regionalTarget),
+      };
+    }),
+  );
+}
+
+/**
  * Renders one fastest-time card: event, time, and how far it is from the qualifying time.
  * The difference is against the county time, or the regional time when there is no county time
  * (for example 800m and 1500m).
  *
- * @param {string} distance - e.g. "50m".
- * @param {string} type - Full stroke name.
- * @param {{time: string, eventName: string, date: string}} best - The swimmer's best swim for this event.
- * @param {{category: string, age: number}} profile - The swimmer's category and age group.
+ * @param {Object} comparison - One entry from compareBestTimes.
  * @param {boolean} markQualified - Whether to highlight the card when the time beats the qualifying time.
  * @returns {string} HTML for the card.
  */
-function renderTimeCard(distance, type, best, profile, markQualified) {
-  const countyTarget = getTarget(countyTimesData, profile.category, distance, type, profile.age);
-  const regionalTarget = getTarget(regionalTimesData, profile.category, distance, type, profile.age);
-  const countyDelta = secondsDifference(best.time, countyTarget);
+function renderTimeCard(comparison, markQualified) {
+  const { distance, type, best, countyTarget, regionalTarget, countyDelta, regionalDelta } = comparison;
   const usingRegional = countyDelta === null;
-  const delta = usingRegional ? secondsDifference(best.time, regionalTarget) : countyDelta;
+  const delta = usingRegional ? regionalDelta : countyDelta;
   const target = usingRegional ? regionalTarget : countyTarget;
 
   const deltaCell =
@@ -387,9 +420,7 @@ function renderTimeCard(distance, type, best, profile, markQualified) {
  * @returns {string[]} The card HTML strings, in distance then stroke order.
  */
 function renderTimeCards(bestTimesMap, profile, markQualified) {
-  return DISTANCES.flatMap((distance) =>
-    STROKES.filter((type) => bestTimesMap[distance]?.[type]).map((type) => renderTimeCard(distance, type, bestTimesMap[distance][type], profile, markQualified)),
-  );
+  return compareBestTimes(profile, bestTimesMap).map((comparison) => renderTimeCard(comparison, markQualified));
 }
 
 /**
@@ -614,14 +645,100 @@ function renderClubRecords(selectedName) {
 }
 
 /**
- * Clears every swimmer-specific section, for when no (known) swimmer is selected.
+ * Works out the club-wide totals for the summary page. Every swimmer with at least one logged result
+ * counts (including adults, who use the 17+ times). Qualifying uses each swimmer's fastest Level 3+ time
+ * against the county and regional times for their age group, exactly as on their own page, so these totals
+ * equal the sum of every swimmer's pills. "Close" means within 3% of the time but not yet under it.
+ *
+ * @returns {{swimmers: number, female: number, male: number, meets: number, swims: number,
+ *   county: {qualified: {events: number, swimmerIds: Set<string>}, close: {events: number, swimmerIds: Set<string>}},
+ *   regional: {qualified: {events: number, swimmerIds: Set<string>}, close: {events: number, swimmerIds: Set<string>}}}}
  */
-function renderNoSwimmer() {
-  $("#swimmerOutput").html(`<div class="swimmer-card">Choose a swimmer from the list to see their times.</div>`);
-  for (const id of ["meet-entries", "recorded-times-cards", "recorded-l4-times-cards", "county-targets-table", "regional-targets-table", "all-data-table", "events-entered-cards"]) {
-    document.getElementById(id).innerHTML = "";
+function buildClubSummary() {
+  const loggedIds = [...new Set(results.events.flatMap((event) => event.results.map((result) => result[0])))];
+  const level3PlusEvents = results.events.filter((event) => Number(event.level) < 4);
+  const newTally = () => ({ events: 0, swimmerIds: new Set() });
+  const summary = {
+    swimmers: 0,
+    female: 0,
+    male: 0,
+    meets: results.events.length,
+    swims: results.events.reduce((total, event) => total + event.results.length, 0),
+    county: { qualified: newTally(), close: newTally() },
+    regional: { qualified: newTally(), close: newTally() },
+  };
+
+  for (const id of loggedIds) {
+    const profile = getSwimmerProfile(id);
+    if (!profile) continue;
+    summary.swimmers += 1;
+    summary[profile.category === "Female" ? "female" : "male"] += 1;
+
+    for (const comparison of compareBestTimes(profile, buildBestTimesMap(level3PlusEvents, id))) {
+      for (const kind of ["county", "regional"]) {
+        const delta = comparison[`${kind}Delta`];
+        if (delta === null) continue;
+        let status = null;
+        if (delta < 0) {
+          status = "qualified";
+        } else if (deltaClass(delta, getTimeAsSeconds(comparison[`${kind}Target`])) === "close-delta") {
+          status = "close";
+        }
+        if (status) {
+          summary[kind][status].events += 1;
+          summary[kind][status].swimmerIds.add(id);
+        }
+      }
+    }
   }
-  $("#recorded-l4-times-cards-holder").hide();
+  return summary;
+}
+
+/**
+ * Renders the club summary page, shown when no swimmer is selected (or with `?view=summary`), and hides the
+ * swimmer-only sections.
+ */
+function renderClubSummary() {
+  const summary = buildClubSummary();
+  const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+  // One pill: "33 times" over "8 swimmers - county". Highlighted (gold for qualified, yellow for close) when above zero.
+  const tallyPill = (tally, kind, status) => {
+    const highlight = tally.events > 0 ? (status === "qualified" ? " qualified-pill" : " close-pill") : "";
+    const value = plural(tally.events, "time");
+    const label = `${plural(tally.swimmerIds.size, "swimmer")} - ${kind}`;
+    const aria = status === "qualified" ? `Qualified for ${plural(tally.events, `${kind} time`)} by ${plural(tally.swimmerIds.size, "swimmer")}` : `${plural(tally.events, `${kind} time`)} within 3% by ${plural(tally.swimmerIds.size, "swimmer")}`;
+    return `<div class="swimmer-card-stat${highlight}" role="group" aria-label="${aria}"><div class="swimmer-card-stat-value">${value}</div><div class="swimmer-card-stat-label">${label}</div></div>`;
+  };
+  const plainPill = (value, label) =>
+    `<div class="swimmer-card-stat"><div class="swimmer-card-stat-value">${value}</div><div class="swimmer-card-stat-label">${label}</div></div>`;
+
+  $("#swimmerOutput").html(`
+    <div class="swimmer-card">
+      <div class="summary-group-title">Qualified for ${TARGET_YEAR}</div>
+      <div class="swimmer-card-stats">
+        ${tallyPill(summary.regional.qualified, "regional", "qualified")}
+        ${tallyPill(summary.county.qualified, "county", "qualified")}
+      </div>
+      <div class="summary-group-title">Close (within 3%, not yet under the time)</div>
+      <div class="swimmer-card-stats">
+        ${tallyPill(summary.regional.close, "regional", "close")}
+        ${tallyPill(summary.county.close, "county", "close")}
+      </div>
+      <div class="summary-group-title">Club, ${SEASON_YEAR} season</div>
+      <div class="swimmer-card-stats">
+        ${plainPill(summary.swimmers, `swimmers (${summary.female} female, ${summary.male} male)`)}
+        ${plainPill(summary.meets, "meets")}
+        ${plainPill(summary.swims, "swims logged")}
+      </div>
+      <div class="swimmer-card-key">
+        Each time counts once per event, using the swimmer's fastest Level 3+ time against the ${TARGET_YEAR} qualifying times for their age group (adults use 17+).
+        Choose a swimmer above to see their times.
+      </div>
+    </div>
+  `);
+  $("#swimmer-sections").hide();
+  document.getElementById("meet-entries").innerHTML = "";
   renderClubRecords(null);
 }
 
@@ -633,9 +750,8 @@ export function loadData() {
   $("#recordedSwimmers").empty();
   $("#recordedSwimmers").append(
     $("<option>", {
-      value: "",
-      text: "Select a swimmer",
-      disabled: true,
+      value: SUMMARY_OPTION,
+      text: "Club summary",
     }),
   );
   $.each(uniqueSwimmers, function (i, swimmer) {
@@ -647,16 +763,18 @@ export function loadData() {
     );
   });
 
-  const swimmerNumber = localStorage.getItem(SWIMMER_STORAGE_KEY);
-  $("#recordedSwimmers").val(swimmerNumber || "");
-
+  // The summary shows when no (known) swimmer is selected, or when the URL asks for it with ?view=summary.
   // Age, name and category always come from the swimmer ID, so nothing stale in localStorage
   // (e.g. when arriving via a ?swimmer= link) can give the wrong age group or targets.
+  const forceSummary = new URLSearchParams(window.location.search).get("view") === "summary";
+  const swimmerNumber = forceSummary ? null : localStorage.getItem(SWIMMER_STORAGE_KEY);
   const profile = getSwimmerProfile(swimmerNumber);
+  $("#recordedSwimmers").val(profile ? profile.id : SUMMARY_OPTION);
   if (!profile) {
-    renderNoSwimmer();
+    renderClubSummary();
     return;
   }
+  $("#swimmer-sections").show();
   const { age, name } = profile;
 
   renderMeetEntries(profile);
@@ -684,36 +802,30 @@ export function loadData() {
   let numberOfEventsSwum = 0;
   let totalDistanceCompleted = 0;
 
-  for (const distance of DISTANCES) {
-    for (const type of STROKES) {
-      const best = swimmerMapL3Plus[distance]?.[type];
-      if (!best) continue;
+  const comparisons = compareBestTimes(profile, swimmerMapL3Plus);
+  for (const { distance, type, best, countyDelta, regionalDelta } of comparisons) {
+    numberOfEventsSwum += 1;
+    totalDistanceCompleted += parseInt(distance);
+    const entry = allDataMap[distance][type];
+    entry.thisYear = best.time;
+    entry.points = best.points;
 
-      numberOfEventsSwum += 1;
-      totalDistanceCompleted += parseInt(distance);
-      const entry = allDataMap[distance][type];
-      entry.thisYear = best.time;
-      entry.points = best.points;
-
-      const countyDelta = secondsDifference(best.time, getTarget(countyTimesData, profile.category, distance, type, age));
-      if (countyDelta !== null) {
-        entry.countyDelta = countyDelta.toFixed(2);
-        if (countyDelta < 0) {
-          (countyTimesAchieved[type] ??= {})[distance] = true;
-        }
+    if (countyDelta !== null) {
+      entry.countyDelta = countyDelta.toFixed(2);
+      if (countyDelta < 0) {
+        (countyTimesAchieved[type] ??= {})[distance] = true;
       }
+    }
 
-      const regionalDelta = secondsDifference(best.time, getTarget(regionalTimesData, profile.category, distance, type, age));
-      if (regionalDelta !== null) {
-        entry.regionalDelta = regionalDelta.toFixed(2);
-        if (regionalDelta < 0) {
-          (regionalTimesAchieved[type] ??= {})[distance] = true;
-        }
+    if (regionalDelta !== null) {
+      entry.regionalDelta = regionalDelta.toFixed(2);
+      if (regionalDelta < 0) {
+        (regionalTimesAchieved[type] ??= {})[distance] = true;
       }
     }
   }
 
-  const recordedTimesCards = renderTimeCards(swimmerMapL3Plus, profile, true);
+  const recordedTimesCards = comparisons.map((comparison) => renderTimeCard(comparison, true));
   document.getElementById("recorded-times-cards").innerHTML = recordedTimesCards.length > 0 ? recordedTimesCards.join("") : "No swims found";
 
   const countAchieved = (achieved) => Object.values(achieved).reduce((sum, distances) => sum + Object.keys(distances).length, 0);
@@ -759,9 +871,10 @@ document.querySelectorAll(".target-year").forEach((el) => {
   el.textContent = TARGET_YEAR;
 });
 
-const urlSwimmerId = new URLSearchParams(window.location.search).get("swimmer");
-if (urlSwimmerId) {
-  localStorage.setItem(SWIMMER_STORAGE_KEY, urlSwimmerId);
+// A ?swimmer=<ID> link selects that swimmer, unless the link asks for the summary with ?view=summary
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get("swimmer") && urlParams.get("view") !== "summary") {
+  localStorage.setItem(SWIMMER_STORAGE_KEY, urlParams.get("swimmer"));
 }
 window.changeSwimmer = changeSwimmer;
 loadData();

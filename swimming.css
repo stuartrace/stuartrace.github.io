@@ -477,6 +477,26 @@ tr.not-applicable-row td {
   color: #fff;
 }
 
+/* Club summary page */
+.summary-group-title {
+  font-weight: bold;
+  margin: 14px 0 6px;
+}
+
+.summary-group-title:first-child {
+  margin-top: 0;
+}
+
+/* Yellow pill for events within 3% of a qualifying time, matching the close-delta colours */
+.swimmer-card-stat.close-pill {
+  background: var(--close-bg);
+  color: var(--close-text);
+}
+
+.swimmer-card-stat.close-pill .swimmer-card-stat-label {
+  color: var(--close-text);
+}
+
 @keyframes gold-flow {
   from {
     background-position: 0% 0;

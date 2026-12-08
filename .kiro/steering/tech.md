@@ -8,6 +8,7 @@
 - Data lives in `.js` files that export a function returning a plain object or array. They are imported as ES modules.
 - Handlers used in inline HTML attributes (`onChange`, `onClick`) must be attached to `window` at the bottom of `script.js`. The only one at present is `window.changeSwimmer`.
 - Styling is in `swimming.css`. `poker.css` belongs to the poker page.
+- URL parameters: `?swimmer=<ID>` selects a swimmer, `?view=summary` shows the club summary, and `?date=YYYY-MM-DD` previews the race-day box. They can be combined.
 - The only state kept in `localStorage` is the selected swimmer, under `child1-swimmer-number` (also set from `?swimmer=<ID>`). Age group, name and category are derived from the ID on every render. Older keys (`child1-name`, `child1-age`, `child1-category`, `child1-event-*`) are no longer used.
 
 ## Formatting
