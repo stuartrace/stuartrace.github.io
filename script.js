@@ -35,6 +35,10 @@ const previousBests = SEASONS[SEASON_YEAR].getPreviousBests();
 const meetEntries = getEntries();
 const BIRTH_YEAR_OFFSET = 1999;
 const SWIMMER_STORAGE_KEY = "child1-swimmer-number";
+// Names of the collapsible sections (<details data-section="...">) the user has closed, stored as a JSON array
+const COLLAPSED_STORAGE_KEY = "collapsed-sections";
+// IDs of the swimmers the user has starred, stored as a JSON array
+const FAVOURITES_STORAGE_KEY = "favourite-swimmers";
 // Dropdown value for the club summary page (shown when no swimmer is selected, or with ?view=summary)
 const SUMMARY_OPTION = "summary";
 
@@ -329,7 +333,16 @@ function formatMeetDates(startIso, endIso) {
  * Handles swimmer selection change from the dropdown and refreshes the UI.
  */
 export function changeSwimmer() {
-  const selected = $("#recordedSwimmers").val();
+  selectSwimmer($("#recordedSwimmers").val());
+}
+
+/**
+ * Selects a swimmer (or the club summary), remembers the choice, updates the URL and refreshes the UI.
+ * Used by the dropdown and by the favourites list, so both behave the same.
+ *
+ * @param {string} selected - A swimmer's ID, or SUMMARY_OPTION for the club summary.
+ */
+function selectSwimmer(selected) {
   // Keep other parameters (such as ?date=) when switching
   const params = new URLSearchParams(window.location.search);
   params.delete("view");
@@ -350,6 +363,61 @@ export function changeSwimmer() {
   }
 
   loadData();
+}
+
+/**
+ * Reads a list of strings kept in localStorage as a JSON array. Anything unreadable counts as an empty list.
+ *
+ * @param {string} key - The localStorage key.
+ * @returns {string[]} The stored list.
+ */
+function readStoredList(key) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(stored) ? stored.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Adds a swimmer to the favourites, or removes them if they are already one.
+ *
+ * @param {string} id - The swimmer's unique ID.
+ */
+function toggleFavourite(id) {
+  const favouriteIds = readStoredList(FAVOURITES_STORAGE_KEY);
+  const updated = favouriteIds.includes(id) ? favouriteIds.filter((favouriteId) => favouriteId !== id) : [...favouriteIds, id];
+  localStorage.setItem(FAVOURITES_STORAGE_KEY, JSON.stringify(updated));
+}
+
+/**
+ * Shows the favourites list under the dropdown (hidden when there are none), and the star next to the
+ * swimmer's name: hollow when they aren't a favourite and gold when they are. The star is hidden on the club summary.
+ *
+ * @param {{id: string, name: string}|null} profile - The selected swimmer, or null for the club summary.
+ */
+function renderFavourites(profile) {
+  const favouriteIds = readStoredList(FAVOURITES_STORAGE_KEY);
+  const favourites = uniqueSwimmers.filter((swimmer) => favouriteIds.includes(swimmer.ID));
+  document.getElementById("favourites").hidden = favourites.length === 0;
+  document.getElementById("favourites-list").innerHTML = favourites
+    .map((swimmer) => {
+      const selected = swimmer.ID === profile?.id;
+      return `<button type="button" class="favourite-chip${selected ? " selected" : ""}" data-id="${escapeHtml(swimmer.ID)}"${selected ? ' aria-current="true"' : ""}>${escapeHtml(swimmer.name)}</button>`;
+    })
+    .join("");
+
+  const star = document.getElementById("favourite-toggle");
+  star.hidden = !profile;
+  if (profile) {
+    const isFavourite = favouriteIds.includes(profile.id);
+    star.dataset.id = profile.id;
+    star.textContent = isFavourite ? "★" : "☆";
+    star.classList.toggle("is-favourite", isFavourite);
+    star.setAttribute("aria-pressed", String(isFavourite));
+    star.setAttribute("aria-label", `${isFavourite ? "Remove" : "Add"} ${profile.name} ${isFavourite ? "from" : "to"} favourites`);
+  }
 }
 
 /**
@@ -615,11 +683,14 @@ function mergeLastSeasonTimes(swimmerNumber, allDataMap) {
  * season's best (marked with the year when it is last season's). The county and regional differences use this
  * season's time only, as only this season's swims count towards qualifying.
  *
- * @param {Object} allDataMap - Nested map of distance > stroke > {thisYear, lastYear, countyDelta, regionalDelta, points}.
+ * @param {Object} allDataMap - Nested map of distance > stroke > {thisYear, lastYear, countyDelta, regionalDelta, countyTarget, regionalTarget, points}.
  */
 function renderAllData(allDataMap) {
-  const deltaOutput = (delta) =>
-    `<div class="event-data-output ${!delta || isNaN(delta) ? "not-applicable" : ""} ${delta > 0 ? "negative-delta" : ""} ${delta < 0 ? "positive-delta" : ""}">${delta && !isNaN(delta) ? delta : "n/a"}</div>`;
+  // Green when under the target, yellow when within CLOSE_THRESHOLD of it, red otherwise (the same colours as everywhere else)
+  const deltaOutput = (delta, target) =>
+    delta && !isNaN(delta)
+      ? `<div class="event-data-output ${deltaClass(Number(delta), getTimeAsSeconds(target))}">${delta}</div>`
+      : `<div class="event-data-output not-applicable">n/a</div>`;
 
   const rowsHtml = DISTANCES.flatMap((distance) =>
     STROKES.map((stroke) => {
@@ -639,8 +710,8 @@ function renderAllData(allDataMap) {
             <div class="event-data-heading" title="Difference from the regional time">R</div>
             <div class="event-data-heading not-applicable" title="Last season's best">${LAST_SEASON_YEAR}</div>
             <div class="event-data-output">${pb || "--"}${pbNote}</div>
-            ${deltaOutput(entry.countyDelta)}
-            ${deltaOutput(entry.regionalDelta)}
+            ${deltaOutput(entry.countyDelta, entry.countyTarget)}
+            ${deltaOutput(entry.regionalDelta, entry.regionalTarget)}
             <div class="event-data-output not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
           </div>
         </div>`;
@@ -802,6 +873,7 @@ function renderClubSummary() {
     </div>
   `);
   $("#swimmer-sections").hide();
+  document.getElementById("swimmer-name").textContent = "Club summary";
   document.getElementById("meet-entries").innerHTML = "";
   renderClubRecords();
 }
@@ -834,11 +906,13 @@ export function loadData() {
   const swimmerNumber = forceSummary ? null : localStorage.getItem(SWIMMER_STORAGE_KEY);
   const profile = getSwimmerProfile(swimmerNumber);
   $("#recordedSwimmers").val(profile ? profile.id : SUMMARY_OPTION);
+  renderFavourites(profile);
   if (!profile) {
     renderClubSummary();
     return;
   }
   $("#swimmer-sections").show();
+  document.getElementById("swimmer-name").textContent = profile.name;
   document.getElementById("club-records").innerHTML = "";
   const { age } = profile;
 
@@ -859,7 +933,7 @@ export function loadData() {
   );
 
   const allDataMap = Object.fromEntries(
-    DISTANCES.map((d) => [d, Object.fromEntries(STROKES.map((t) => [t, { lastYear: "", thisYear: "", countyDelta: "", regionalDelta: "" }]))]),
+    DISTANCES.map((d) => [d, Object.fromEntries(STROKES.map((t) => [t, { lastYear: "", thisYear: "", countyDelta: "", regionalDelta: "", countyTarget: "", regionalTarget: "" }]))]),
   );
 
   const countyTimesAchieved = {};
@@ -871,8 +945,10 @@ export function loadData() {
   const swimmerMapRegional = buildBestTimesMap(getRegionalQualifyingEvents(), swimmerNumber);
   const comparisons = compareBestTimes(profile, swimmerMapL3Plus, swimmerMapRegional);
   const thisSeasonComparisons = comparisons.filter((comparison) => comparison.best);
-  for (const { distance, type, best, countyDelta, regionalDelta } of comparisons) {
+  for (const { distance, type, best, countyTarget, regionalTarget, countyDelta, regionalDelta } of comparisons) {
     const entry = allDataMap[distance][type];
+    entry.countyTarget = countyTarget;
+    entry.regionalTarget = regionalTarget;
     if (best) {
       numberOfEventsSwum += 1;
       totalDistanceCompleted += parseInt(distance);
@@ -943,10 +1019,36 @@ document.querySelectorAll(".regional-target-year").forEach((el) => {
   el.textContent = REGIONAL_TARGET_YEAR;
 });
 
+// Collapsible sections start as the user left them, and remember each change
+document.querySelectorAll("details[data-section]").forEach((details) => {
+  const section = details.dataset.section;
+  details.open = !readStoredList(COLLAPSED_STORAGE_KEY).includes(section);
+  details.addEventListener("toggle", () => {
+    const collapsed = readStoredList(COLLAPSED_STORAGE_KEY).filter((name) => name !== section);
+    if (!details.open) {
+      collapsed.push(section);
+    }
+    localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(collapsed));
+  });
+});
+
 // A ?swimmer=<ID> link selects that swimmer, unless the link asks for the summary with ?view=summary
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get("swimmer") && urlParams.get("view") !== "summary") {
   localStorage.setItem(SWIMMER_STORAGE_KEY, urlParams.get("swimmer"));
 }
+// The star next to the name adds or removes the swimmer as a favourite. A favourite in the list selects that swimmer.
+document.getElementById("favourite-toggle").addEventListener("click", (event) => {
+  const id = event.currentTarget.dataset.id;
+  toggleFavourite(id);
+  renderFavourites(getSwimmerProfile(id));
+});
+document.getElementById("favourites-list").addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-id]");
+  if (chip) {
+    selectSwimmer(chip.dataset.id);
+  }
+});
+
 window.changeSwimmer = changeSwimmer;
 loadData();

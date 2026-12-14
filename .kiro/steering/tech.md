@@ -9,7 +9,7 @@
 - Handlers used in inline HTML attributes (`onChange`, `onClick`) must be attached to `window` at the bottom of `script.js`. The only one at present is `window.changeSwimmer`.
 - Styling is in `swimming.css`. `poker.css` belongs to the poker page.
 - URL parameters: `?swimmer=<ID>` selects a swimmer, `?view=summary` shows the club summary, and `?date=YYYY-MM-DD` previews the race-day box. They can be combined.
-- The only state kept in `localStorage` is the selected swimmer, under `child1-swimmer-number` (also set from `?swimmer=<ID>`). Age group, name and category are derived from the ID on every render. Older keys (`child1-name`, `child1-age`, `child1-category`, `child1-event-*`) are no longer used.
+- The only state kept in `localStorage` is the selected swimmer, under `child1-swimmer-number` (also set from `?swimmer=<ID>`), the collapsed sections, under `collapsed-sections` (a JSON array of `data-section` names, e.g. `["level3-times"]`), and the favourite swimmers, under `favourite-swimmers` (a JSON array of swimmer IDs). Lists are read with `readStoredList()`, which treats anything unreadable as empty. Age group, name and category are derived from the ID on every render. Older keys (`child1-name`, `child1-age`, `child1-category`, `child1-event-*`) are no longer used.
 
 ## Formatting
 

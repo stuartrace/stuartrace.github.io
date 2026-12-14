@@ -13,54 +13,80 @@
     <div class="content">
       <div class="row">
         <div class="card">
-          <div class="sub-title">Swimmer <select id="recordedSwimmers" onChange="changeSwimmer()"></select></div>
+          <div id="favourites" class="favourites" hidden>
+            <div class="favourites-label">Favourites</div>
+            <div id="favourites-list" class="favourites-list"></div>
+          </div>
+          <div class="sub-title select-row">
+            <label for="recordedSwimmers" class="select-label">Select a swimmer</label>
+            <select id="recordedSwimmers" onChange="changeSwimmer()"></select>
+          </div>
+        </div>
+        <div class="card">
+          <div class="sub-title swimmer-title">
+            <button type="button" id="favourite-toggle" class="favourite-star" hidden></button>
+            <span id="swimmer-name"></span>
+          </div>
           <div id="swimmerOutput"></div>
         </div>
       </div>
       <div id="meet-entries"></div>
       <div id="swimmer-sections">
         <div class="card">
-          <div class="sub-title">Fastest Level 3+ times</div>
-          <div id="recorded-times-cards"></div>
+          <details open data-section="level3-times">
+            <summary class="sub-title">Fastest Level 3+ times</summary>
+            <div id="recorded-times-cards"></div>
+          </details>
         </div>
         <div class="card" id="recorded-l4-times-cards-holder" style="display: none">
-          <div class="sub-title">Fastest Level 4 times</div>
-          <div id="recorded-l4-times-cards"></div>
-        </div>
-        <div class="card multi-table-holder">
-          <div class="table-with-title-holder">
-            <div class="sub-title">County targets for <span class="target-year">2027</span></div>
-            <table>
-              <thead>
-                <tr id="county-targets-head"></tr>
-              </thead>
-              <tbody id="county-targets-table"></tbody>
-            </table>
-            <p>
-              <a href="https://www.suffolkswimming.org.uk/uploads/1/3/7/8/137823309/cc27_county_qts_2027_final_ld_included.pdf" target="_blank" rel="noopener"
-                >Full data</a
-              >
-            </p>
-          </div>
-          <div class="table-with-title-holder">
-            <div class="sub-title">Regional targets for <span class="regional-target-year">2027</span></div>
-            <table>
-              <thead>
-                <tr id="regional-targets-head"></tr>
-              </thead>
-              <tbody id="regional-targets-table"></tbody>
-            </table>
-            <p><a href="https://www.eastswimming.org/wp-content/uploads/2025/11/Qualifying-Times-2026.pdf" target="_blank" rel="noopener">Full data</a></p>
-          </div>
+          <details open data-section="level4-times">
+            <summary class="sub-title">Fastest Level 4 times</summary>
+            <div id="recorded-l4-times-cards"></div>
+          </details>
         </div>
         <div class="card">
-          <div class="sub-title">All data</div>
-          <div class="swimmer-card-key all-data-key">PB = personal best. C and R = seconds from the county and regional times. The last column is last season's best.</div>
-          <div id="all-data-table"></div>
+          <details open data-section="targets">
+            <summary class="sub-title">Targets</summary>
+            <div class="multi-table-holder">
+              <div class="table-with-title-holder">
+                <div class="sub-title">County targets for <span class="target-year">2027</span></div>
+                <table>
+                  <thead>
+                    <tr id="county-targets-head"></tr>
+                  </thead>
+                  <tbody id="county-targets-table"></tbody>
+                </table>
+                <p>
+                  <a href="https://www.suffolkswimming.org.uk/uploads/1/3/7/8/137823309/cc27_county_qts_2027_final_ld_included.pdf" target="_blank" rel="noopener"
+                    >Full data</a
+                  >
+                </p>
+              </div>
+              <div class="table-with-title-holder">
+                <div class="sub-title">Regional targets for <span class="regional-target-year">2027</span></div>
+                <table>
+                  <thead>
+                    <tr id="regional-targets-head"></tr>
+                  </thead>
+                  <tbody id="regional-targets-table"></tbody>
+                </table>
+                <p><a href="https://www.eastswimming.org/wp-content/uploads/2025/11/Qualifying-Times-2026.pdf" target="_blank" rel="noopener">Full data</a></p>
+              </div>
+            </div>
+          </details>
         </div>
         <div class="card">
-          <div class="sub-title">Events entered</div>
-          <div id="events-entered-cards"></div>
+          <details open data-section="all-data">
+            <summary class="sub-title">All data</summary>
+            <div class="swimmer-card-key all-data-key">PB = personal best. C and R = seconds from the county and regional times. The last column is last season's best.</div>
+            <div id="all-data-table"></div>
+          </details>
+        </div>
+        <div class="card">
+          <details open data-section="events-entered">
+            <summary class="sub-title">Events entered</summary>
+            <div id="events-entered-cards"></div>
+          </details>
         </div>
       </div>
       <div id="club-records"></div>
