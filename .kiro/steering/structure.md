@@ -6,9 +6,11 @@ script.js                      All swimming logic and rendering (ES module)
 swimming.css                   Swimming styles
 swimming-county-times.js       Suffolk county QTs          -> getData()
 swimming-regional-times.js     East Region QTs             -> getRegionalTimes()
-swimming-results-2026.js       Current season meet results -> getResults()   (imported by script.js)
+swimming-results-2026.js       2026 season meet results    -> getResults()   (imported by script.js)
+swimming-results-2027.js       2027 season meet results    -> getResults()   (imported by script.js, empty until 1 Jan 2027)
 swimming-results-2025.js       Last season meet results    -> getResults()   (archive, not imported)
-swimming-2025-pbs.js           Last season PBs, flat list  -> get2025Results() (imported by script.js)
+swimming-2025-pbs.js           2025 PBs, flat list         -> get2025Results() (imported by script.js, last season in 2026)
+swimming-2026-pbs.js           2026 PBs, flat list         -> get2026Results() (imported by script.js, last season in 2027)
 swimming-entries.js            Meet entries (race-day box)  -> getEntries()    (generated, imported by script.js)
 tools/import-meet.mjs          CLI to import a meet from swimmingresults.org into the results file
 tools/import-entries.mjs       CLI to turn a HY-TEK entries report into swimming-entries.js
@@ -19,7 +21,7 @@ jquery-3.7.1.min.js            Vendored jQuery
 
 ## script.js map
 
-Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABBREVIATIONS`, `CLOSE_THRESHOLD`, and the year constants `SEASON_YEAR`, `LAST_SEASON_YEAR`, `TARGET_YEAR`.
+Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABBREVIATIONS`, `CLOSE_THRESHOLD`, the `SEASONS` map (results file and previous-season PBs file per year), and the year constants `SEASON_YEAR` (follows today's date), `LAST_SEASON_YEAR`, `TARGET_YEAR`, and `REGIONAL_CHAMPIONSHIPS` / `REGIONAL_TARGET_YEAR` (regionals stay a year behind until the championships finish).
 
 | Function | Purpose |
 | --- | --- |

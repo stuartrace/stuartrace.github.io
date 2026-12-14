@@ -4,12 +4,14 @@ export function getResults() {
       {
         eventName: "Counties 2026 (Wk1)",
         date: "17th Jan",
+        isoDate: "2026-01-17",
         level: "2",
         results: [["1503220", "Ewan Wilcox", "11", "Open/Male", "Felixstowe", "800 Freestyle", "H", "11:18.84", "295"]],
       },
       {
         eventName: "Counties 2026 (Wk2)",
         date: "24th Jan",
+        isoDate: "2026-01-24",
         level: "2",
         results: [
           ["1281250", "Owen Young", "7", "Open/Male", "Felixstowe", "50 Breaststroke", "H", "35.3", "353"],
@@ -44,6 +46,7 @@ export function getResults() {
       {
         eventName: "Counties 2026 (Wk3)",
         date: "31st Jan",
+        isoDate: "2026-01-31",
         level: "2",
         results: [
           ["1732229", "Noah Race", "14", "Open/Male", "Felixstowe", "50 Freestyle", "H", "32.57", "228"],
@@ -74,6 +77,7 @@ export function getResults() {
       {
         eventName: "County Development 2026",
         date: "28th Feb",
+        isoDate: "2026-02-28",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "H", "29.35", "311"],
@@ -124,6 +128,7 @@ export function getResults() {
       {
         eventName: "March Springtacular",
         date: "7th Mar",
+        isoDate: "2026-03-07",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "F", "30.22", "285"],
@@ -205,6 +210,7 @@ export function getResults() {
       {
         eventName: "Braintree March Madness",
         date: "21st Mar",
+        isoDate: "2026-03-21",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "H", "29.92", "294"],
@@ -237,6 +243,7 @@ export function getResults() {
       {
         eventName: "Norwich Easter Meet",
         date: "3rd Apr",
+        isoDate: "2026-04-03",
         level: "1",
         results: [
           ["1732229", "Noah Race", "14", "Open/Male", "Felixstowe", "50 Freestyle", "H", "31.6", "271"],
@@ -261,6 +268,7 @@ export function getResults() {
       {
         eventName: "Easter Novice Meet",
         date: "12th Apr",
+        isoDate: "2026-04-12",
         level: "4",
         results: [
           ["1822118", "Samad Omotosho", "15", "Open/Male", "Felixstowe", "50 Freestyle", "F", "37.8", "145"],
@@ -289,12 +297,14 @@ export function getResults() {
       {
         eventName: "Eastern Regional Championships",
         date: "9th May",
+        isoDate: "2026-05-09",
         level: "1",
         results: [["1732229", "Noah Race", "14", "Open/Male", "Felixstowe", "50 Freestyle", "H", "32.10", "260"]],
       },
       {
         eventName: "Stowmarket Sprint",
         date: "6th Jun",
+        isoDate: "2026-06-06",
         level: "1",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "F", "29.95", "293"],
@@ -347,6 +357,7 @@ export function getResults() {
       {
         eventName: "Waves Club Champs",
         date: "July 2026",
+        isoDate: "2026-07-01",
         level: "4",
         results: [
           ["1866224", "Molly Grimwood", "16", "Female", "Felixstowe", "200 Backstroke", "F", "4:45.70", "72"],
@@ -687,6 +698,7 @@ export function getResults() {
       {
         eventName: "Stowmarket Novice",
         date: "12th Sept",
+        isoDate: "2026-09-12",
         level: "4",
         results: [
           ["1822118", "Samad Omotosho", "15", "Open/Male", "Felixstowe", "50 Freestyle", "F", "38.14", "142"],
@@ -713,6 +725,7 @@ export function getResults() {
       {
         eventName: "Bury Neate Meet",
         date: "25th Sept",
+        isoDate: "2026-09-25",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "F", "29.95", "293"],
@@ -764,6 +777,7 @@ export function getResults() {
       {
         eventName: "Braintree Xmas Cracker",
         date: "21st Nov",
+        isoDate: "2026-11-21",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "H", "29.49", "307"],
@@ -823,6 +837,7 @@ export function getResults() {
       {
         eventName: "Christmas Bonanza",
         date: "6th Dec",
+        isoDate: "2026-12-06",
         level: "3",
 
         results: [
@@ -899,8 +914,9 @@ export function getResults() {
         ],
       },
       {
-        eventName: "Stowmarket Swimming Club No Frills Open Meet",
+        eventName: "Stowmarket No Frills",
         date: "11th Dec",
+        isoDate: "2026-12-11",
         level: "3",
         results: [
           ["1803614", "Fareed Omotosho", "11", "Open/Male", "Felixstowe", "50 Freestyle", "F", "29.35", "311"],

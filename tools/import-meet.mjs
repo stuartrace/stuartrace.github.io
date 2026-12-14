@@ -3,7 +3,7 @@
  * Imports a meet's results from swimmingresults.org into swimming-results-<year>.js.
  *
  * Usage:
- *   node tools/import-meet.mjs "<meet url>" [--name "Meet name"] [--date "6th Dec"] [--level 3] [--dry-run]
+ *   node tools/import-meet.mjs "<meet url>" [--name "Meet name"] [--date 2026-12-06] [--level 3] [--dry-run]
  *
  * The meet URL is the "showmeetsbyclub" page, e.g.
  *   https://www.swimmingresults.org/showmeetsbyclub/index.php?targetyear=2026&masters=0&pgm=1&meetcode=89712&targetclub=FLXTSFKT
@@ -72,11 +72,18 @@ function ordinal(n) {
   return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
 }
 
-/** "06/12/26" -> "6th Dec" */
-function formatDate(ddmmyy) {
-  const match = ddmmyy.match(/^(\d{1,2})\/(\d{1,2})\/\d{2,4}$/);
-  if (!match) return ddmmyy;
-  return `${ordinal(Number(match[1]))} ${MONTHS[Number(match[2]) - 1]}`;
+/** "06/12/26" -> "2026-12-06" */
+function toIsoDate(ddmmyy) {
+  const match = (ddmmyy ?? "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!match) fail(`Couldn't read the meet date "${ddmmyy}". Pass --date YYYY-MM-DD.`);
+  const year = match[3].length === 2 ? `20${match[3]}` : match[3];
+  return `${year}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+}
+
+/** "2026-12-06" -> "6th Dec" */
+function formatDate(isoDate) {
+  const [, month, day] = isoDate.split("-").map(Number);
+  return `${ordinal(day)} ${MONTHS[month - 1]}`;
 }
 
 /** "Teamipswich Swimming - Christmas Bonanza 2026!!!" -> "Christmas Bonanza" */
@@ -124,9 +131,12 @@ async function main() {
     fail("Couldn't find this meet in the club's meet list. Pass --name, --date and --level yourself.");
   }
   const [title, , , listDate, , , listLevel] = meetRow?.cells ?? [];
+  if (args.date && !/^\d{4}-\d{2}-\d{2}$/.test(args.date)) fail(`--date must look like 2026-12-06, not "${args.date}"`);
+  const isoDate = args.date ?? toIsoDate(listDate);
   const event = {
     eventName: args.name ?? tidyMeetName(title, year),
-    date: args.date ?? formatDate(listDate),
+    date: formatDate(isoDate),
+    isoDate,
     level: String(args.level ?? listLevel),
   };
 
@@ -139,7 +149,7 @@ async function main() {
   }
 
   const block =
-    `      {\n        eventName: ${JSON.stringify(event.eventName)},\n        date: ${JSON.stringify(event.date)},\n        level: ${JSON.stringify(event.level)},\n` +
+    `      {\n        eventName: ${JSON.stringify(event.eventName)},\n        date: ${JSON.stringify(event.date)},\n        isoDate: ${JSON.stringify(event.isoDate)},\n        level: ${JSON.stringify(event.level)},\n` +
     `        results: [\n${rows.map((row) => `          [${row.map((cell) => JSON.stringify(cell)).join(", ")}],`).join("\n")}\n        ],\n      },\n`;
 
   console.log(`${event.eventName} | ${event.date} | level ${event.level} | ${rows.length} results`);

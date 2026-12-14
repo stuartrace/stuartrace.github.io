@@ -22,6 +22,7 @@ This repo is a GitHub Pages site (`stuartrace.github.io`). It contains two unrel
 
 - **Counties**: Suffolk County Championships. Qualifying times come from `suffolkswimming.org.uk`.
 - **Regionals**: East Region Championships. Qualifying times come from `eastswimming.org.uk`.
+- **Regional year runs behind the county year.** The long course regionals are in April to May (2027: 16 April to 9 May, qualifying swims up to 14 April 2027), so the regional times and age groups stay at that year until the championships finish. Swims from the previous season, and from the new season up to the deadline (including the county championships), count towards them. From 1 January county comparisons move to the next year's times (and only count new-season swims), while regional ones stay on 2027 until 10 May 2027. The dates live in `REGIONAL_CHAMPIONSHIPS` in `script.js`. Level 4 swims never count.
 - **QT**: qualifying time. A swimmer qualifies when their time is **lower** than the QT (negative delta).
 - **Meet level**: 1 to 4. Level 1 and 2 are championship style meets. Level 3 is open or development meets. Level 4 is novice meets and club champs. Level 3 and above (`level < 4`) counts toward the "Fastest Level 3+ times" and county/regional comparisons. Level 4 times are shown separately.
 - **Age group**: 10 to 17, capped at 17 (shown as "17+"). Regional times start at age 11.

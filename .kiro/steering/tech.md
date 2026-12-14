@@ -28,12 +28,13 @@
 
 ## Known quirks (do not "fix" without asking)
 
-- `script.js` hard-imports `swimming-results-2026.js` and `swimming-2025-pbs.js`. Changing the season means editing those imports.
+- `script.js` imports the results file for each season and chooses one with the `SEASONS` map, based on today's date (or `?date=`). A new season means a new results file, an import and a `SEASONS` line.
 - `swimming-results-2025.js` is also not imported by `script.js`. It is archive data, and `swimming-2025-pbs.js` is the derived flat list that is used.
-- Both results files export a function named `getResults`. Only one can be imported under that name at a time.
+- All results files export a function named `getResults`, so `script.js` imports them with aliases (`getResults2026`, `getResults2027`).
 - `BIRTH_YEAR_OFFSET = 1999` and the age maths are driven by the 2-digit field in position 2 of each result. See `data-formats.md`.
 - The page shows 50, 100, 200, 400, 800 and 1500m (`DISTANCES` in `script.js`). Only the regional data has 800m and 1500m (freestyle) times. They are deliberately not shown as columns in the target tables (`TARGET_TABLE_DISTANCES`), but swims at those distances still appear in the cards, all-data and records, and cards compare against the regional time where there is no county time (tooltip says so).
 - Shared lists and helpers live at the top of `script.js` (`DISTANCES`, `STROKES`, `STROKE_ABBREVIATIONS`, `getTarget`, `secondsDifference`, `parseEventName`). Reuse them rather than adding new copies.
-- Year labels in the UI come from `SEASON_YEAR`, `LAST_SEASON_YEAR` and `TARGET_YEAR` in `script.js`. Do not hardcode years in strings.
+- Year labels in the UI come from `SEASON_YEAR`, `LAST_SEASON_YEAR`, `TARGET_YEAR` (county) and `REGIONAL_TARGET_YEAR` (regional) in `script.js`. Do not hardcode years in strings. The regional heading uses `<span class="regional-target-year">`.
+- `profile.age` is the county age group and `profile.regionalAge` the regional one, which can differ by a year while the regionals are still to come. Regional lookups must use `regionalAge` and the regional qualifying events (`getRegionalQualifyingEvents()`), not this season's results alone. The qualifying deadline is checked against each event's `isoDate`.
 - `tools/import-meet.mjs` is a Node script for importing meets (see `data-formats.md`). It is not loaded by the site.
 - Several `HTML` strings are built with template literals and `innerHTML`. Swimmer names come from the repo's own data files, so there is no user-supplied HTML. If you add free text input, escape it.
