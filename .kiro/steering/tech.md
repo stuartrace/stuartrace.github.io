@@ -21,7 +21,7 @@
 - ES modules do not load from `file://`. Serve the folder with a static server, for example `npx serve .` or `python -m http.server`, and open `/swimming.html`.
 - There is no automated build or test. After changing `script.js` or a data file, check the following:
   - The page loads with no console errors.
-  - A swimmer with data renders cards, targets and club records.
+  - A swimmer with data renders cards and targets, and the club summary renders club records.
   - New data files have valid JS syntax. `node --check <file>` works for non-module syntax checks, and `node --input-type=module -e "import('./file.js')"` works for modules.
 - To check rendering without a browser, bundle `script.js` with esbuild and load `swimming.html` in jsdom, installed in a temp folder outside the repo with pinned versions (for example `jsdom@24.1.0`, `esbuild@0.21.5`). A good regression check is to snapshot the rendered containers for every swimmer before a refactor and diff them afterwards. Delete the temp folder when done.
 - The workspace is a WSL path (`\\wsl.localhost\Ubuntu-24.04\...`). Git on the Windows side may fail with "dubious ownership". Prefer running git inside WSL.

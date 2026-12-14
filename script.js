@@ -610,18 +610,16 @@ function mergeLastSeasonTimes(swimmerNumber, allDataMap) {
 
 /**
  * Renders the combined data view showing PBs, county deltas, regional deltas,
- * and previous season times as event cards. The PB is the fastest of the previous season's best and this
+ * and previous season times as event cards, one per event, with the figures in four columns
+ * headed PB, C (county), R (regional) and last season's year. The PB is the fastest of the previous season's best and this
  * season's best (marked with the year when it is last season's). The county and regional differences use this
  * season's time only, as only this season's swims count towards qualifying.
  *
  * @param {Object} allDataMap - Nested map of distance > stroke > {thisYear, lastYear, countyDelta, regionalDelta, points}.
  */
 function renderAllData(allDataMap) {
-  const deltaOutput = (label, delta) => `
-          <div class="event-data-row">
-            <div class="event-data-label">${label}:</div>
-            <div class="event-data-output align-right ${!delta || isNaN(delta) ? "not-applicable" : ""} ${delta > 0 ? "negative-delta" : ""} ${delta < 0 ? "positive-delta" : ""}">${delta && !isNaN(delta) ? delta : "n/a"}</div>
-          </div>`;
+  const deltaOutput = (delta) =>
+    `<div class="event-data-output ${!delta || isNaN(delta) ? "not-applicable" : ""} ${delta > 0 ? "negative-delta" : ""} ${delta < 0 ? "positive-delta" : ""}">${delta && !isNaN(delta) ? delta : "n/a"}</div>`;
 
   const rowsHtml = DISTANCES.flatMap((distance) =>
     STROKES.map((stroke) => {
@@ -632,16 +630,18 @@ function renderAllData(allDataMap) {
       // The PB is the fastest of last season's best and this season's best, so last season's time is held until it is beaten
       const heldFromLastSeason = entry.lastYear && (!entry.thisYear || getTimeAsSeconds(entry.lastYear) < getTimeAsSeconds(entry.thisYear));
       const pb = heldFromLastSeason ? entry.lastYear : entry.thisYear;
-      const pbNote = heldFromLastSeason ? ` <span class="not-applicable">(${LAST_SEASON_YEAR})</span>` : "";
+      const pbNote = heldFromLastSeason ? `<span class="event-data-note">(${LAST_SEASON_YEAR})</span>` : "";
       return `<div class="event-card">
           <div class="event-title-cell">${distance} ${STROKE_ABBREVIATIONS[stroke]}</div>
-          <div class="event-data-row">
-            <div class="event-data-label">PB:</div>
-            <div class="event-data-output align-right">${pb || "--"}${pbNote}</div>
-          </div>${deltaOutput("County", entry.countyDelta)}${deltaOutput("Region", entry.regionalDelta)}
-          <div class="event-data-row">
-            <div class="event-data-label not-applicable">${LAST_SEASON_YEAR}:</div>
-            <div class="event-data-output align-right not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
+          <div class="event-data-grid">
+            <div class="event-data-heading">PB</div>
+            <div class="event-data-heading" title="Difference from the county time">C</div>
+            <div class="event-data-heading" title="Difference from the regional time">R</div>
+            <div class="event-data-heading not-applicable" title="Last season's best">${LAST_SEASON_YEAR}</div>
+            <div class="event-data-output">${pb || "--"}${pbNote}</div>
+            ${deltaOutput(entry.countyDelta)}
+            ${deltaOutput(entry.regionalDelta)}
+            <div class="event-data-output not-applicable">${entry.lastYear ? entry.lastYear : "n/a"}</div>
           </div>
         </div>`;
     }),
@@ -652,11 +652,9 @@ function renderAllData(allDataMap) {
 
 /**
  * Renders club record tables grouped by gender, showing the fastest time
- * for each age/stroke/distance combination across all events.
- *
- * @param {string|null} selectedName - Name of the selected swimmer, whose records are highlighted.
+ * for each age/stroke/distance combination across all events. Only shown on the club summary.
  */
-function renderClubRecords(selectedName) {
+function renderClubRecords() {
   const genders = [
     { label: "Male", filter: (cat) => cat !== "Female" },
     { label: "Female", filter: (cat) => cat === "Female" },
@@ -688,8 +686,7 @@ function renderClubRecords(selectedName) {
           const distanceNumber = distance.replace("m", "");
           const record = records[`${distanceNumber} ${stroke}`]?.[age];
           if (!record) continue;
-          const cellClass = record.name === selectedName ? ' class="highlighted-swimmer"' : "";
-          rows.push(`<tr><td>${distanceNumber} ${STROKE_ABBREVIATIONS[stroke]}</td><td${cellClass}>${record.name} (${record.time})</td></tr>`);
+          rows.push(`<tr><td>${distanceNumber} ${STROKE_ABBREVIATIONS[stroke]}</td><td>${record.name} (${record.time})</td></tr>`);
         }
       }
       if (rows.length === 0) continue;
@@ -806,7 +803,7 @@ function renderClubSummary() {
   `);
   $("#swimmer-sections").hide();
   document.getElementById("meet-entries").innerHTML = "";
-  renderClubRecords(null);
+  renderClubRecords();
 }
 
 /**
@@ -842,7 +839,8 @@ export function loadData() {
     return;
   }
   $("#swimmer-sections").show();
-  const { age, name } = profile;
+  document.getElementById("club-records").innerHTML = "";
+  const { age } = profile;
 
   renderMeetEntries(profile);
 
@@ -936,7 +934,6 @@ export function loadData() {
     bestTimes: swimmerMapRegional,
   });
   renderAllData(allDataMap);
-  renderClubRecords(name);
 }
 
 document.querySelectorAll(".target-year").forEach((el) => {

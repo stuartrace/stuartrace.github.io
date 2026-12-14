@@ -41,10 +41,10 @@ Constants at the top: `DISTANCES`, `STROKES`, `RECORD_STROKE_ORDER`, `STROKE_ABB
 | `renderTargetsTable(options)` | One function for both the county and regional target tables. Columns are `TARGET_TABLE_DISTANCES` (50 to 400m), limited to distances present in the data. |
 | `renderMeetEntries(profile)` | Fills `#meet-entries` with the swimmer's entries for any meet on today's date (empty otherwise). Each entry shows "PB:" (best this season), the drop needed to reach the county time (regional if none), and "Under ..." or "Entry beats ..." badges (no duplicates). Uses `getTodayIso()`, which honours a `?date=` override. |
 | `mergeLastSeasonTimes` | Merges the previous season's times into `allDataMap.lastYear`. |
-| `renderAllData` | Combined PB, county, region and last-year cards. |
-| `renderClubRecords(name)` | Fastest time per event and age, split by gender. Highlights the selected swimmer. |
+| `renderAllData` | One full-width card per event: stroke title, then four columns headed PB, C (county), R (regional) and last season's year. |
+| `renderClubRecords()` | Fastest time per event and age, split by gender. Only rendered on the club summary. |
 
-`swimming.html` wraps the swimmer-only cards (fastest times, targets, all data, events entered) in `#swimmer-sections`, which is hidden on the summary. `#meet-entries` and `#club-records` sit outside it.
+`swimming.html` wraps the swimmer-only cards (fastest times, targets, all data, events entered) in `#swimmer-sections`, which is hidden on the summary. `#meet-entries` and `#club-records` sit outside it. `#club-records` is filled on the summary and emptied on a swimmer's page.
 
 ## Data flow
 
