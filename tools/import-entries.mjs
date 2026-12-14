@@ -93,7 +93,7 @@ function slugify(text) {
 
 const MEET_LINE = /^(.+?)\s+(\d{1,2}-[A-Za-z]{3}-\d{2})(?:\s+to\s+(\d{1,2}-[A-Za-z]{3}-\d{2}))?\s+\[Ageup:\s*(\d{1,2}\/\d{1,2}\/\d{4})\]\s+(SC|LC)\s+Meters/i;
 const ENTRY_LINE = /^#\s*(\d+)([A-Z]*)\s+(Women|Men|Girls|Boys|Mixed|Open)\s+(.+?)\s+(\d+)\s+(Free|Back|Breast|Fly|IM)\s+(NT|[\d:.]+)([SLY]?)$/i;
-const SWIMMER_LINE = /^(.+?)\s+\((\d+)\)$/;
+const SWIMMER_LINE = /^(.+?)\s+\((\d+)\)(?:\s+[A-Z0-9]+)?$/;
 
 function parseReport(text) {
   const lines = text
